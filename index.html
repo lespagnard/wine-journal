@@ -823,6 +823,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .notes-grid{grid-template-columns:1fr}
 }
 
+/* ---------- Label reading ---------- */
+.label-read-row{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; width:100%}
+.read-pill{padding:7px 12px; border-radius:999px; font-size:12.5px; font-weight:600; line-height:1.35;
+  background:rgba(255,255,255,.12); border:1px solid rgba(212,175,106,.45); color:#f6ead8; text-align:center; max-width:100%}
+.read-pill.busy{color:var(--gold-lt)}
+.read-pill.busy::before{content:""; display:inline-block; width:10px; height:10px; margin-right:7px; border-radius:50%;
+  border:2px solid rgba(233,207,154,.35); border-top-color:var(--gold-lt); animation:wjspin .8s linear infinite; vertical-align:-1px}
+@keyframes wjspin{to{transform:rotate(360deg)}}
+.read-pill.ok{background:#fbf3df; border-color:#d4af6a; color:#4a2b1c}
+.read-pill.warn{background:rgba(255,244,245,.14); border-color:#e9b7a8; color:#fbe3da}
+.reread-btn{padding:6px 12px; border-radius:999px; font-size:12.5px; font-weight:700; color:#3a0d1c;
+  background:linear-gradient(135deg,#e5c88e,#c49647)}
+.read-expect{font-family:"Lora",Georgia,serif; font-style:italic; font-size:12.5px; color:#e9d8c8; text-align:center; padding:0 6px}
+.smart-link{font-size:12px; color:var(--gold-lt); text-decoration:underline; text-underline-offset:3px; padding:4px}
+.smart-btn-row{display:grid; grid-template-columns:1.6fr 1fr .8fr; gap:8px; margin-top:4px}
+.smart-status{font-size:12.5px; color:var(--ink-soft); margin-top:8px; min-height:16px}
+#smart-reader-card.flash{box-shadow:0 0 0 3px var(--gold)}
+
 </style>
 </head>
 <body>
@@ -1022,6 +1040,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
               <button type="button" class="label-remove" id="btn-remove-photo" aria-label="Remove photo">×</button>
             </div>
             <p id="label-empty-hint" style="font-size:13px; color:#e5d2c4">Snap a photo of the front label so you remember the bottle at a glance — saved right on your phone.</p>
+            <div class="label-read-row">
+              <div id="label-read-status" class="read-pill hidden" role="status" aria-live="polite"></div>
+              <button type="button" class="reread-btn hidden" id="btn-reread-label">↻ Re-read Label</button>
+            </div>
+            <div id="label-expect-note" class="read-expect hidden"></div>
+            <button type="button" class="smart-link" id="link-smart-settings">Reading cursive labels? Add a free Gemini key in Settings</button>
             <div class="label-btns">
               <label class="cam-btn">
                 <input type="file" id="input-photo-cam" accept="image/*" capture="environment" class="hidden">
@@ -1234,10 +1258,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
         </div>
       </div>
 
+      <div class="section-card" id="smart-reader-card">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px">
+          <div>
+            <div class="sec-kicker">Optional</div>
+            <div class="sec-heading">Smart Label Reader (Optional)</div>
+          </div>
+          <span class="reg-count" id="smart-key-badge" style="white-space:nowrap">Using free built-in reader</span>
+        </div>
+        <p class="story-prose" style="font-family:inherit; font-size:13px; color:var(--ink-soft)">
+          Snap Label already reads labels for free with the built-in reader on your phone. If you have a free Gemini key, you can add it here for more accurate reading of cursive, foreign, or dimly lit restaurant labels.
+        </p>
+        <div class="field" style="margin-top:10px">
+          <label for="smart-key-input">Gemini key</label>
+          <input type="password" id="smart-key-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key here">
+        </div>
+        <div class="smart-btn-row">
+          <button type="button" class="btn-merlot" id="btn-smart-save" style="min-height:42px; font-size:13.5px">Save on This Phone</button>
+          <button type="button" class="btn-outline" id="btn-smart-test">Test Key</button>
+          <button type="button" class="btn-outline" id="btn-smart-clear">Clear</button>
+        </div>
+        <div id="smart-key-status" class="smart-status" role="status" aria-live="polite"></div>
+        <div class="dyk" style="margin-top:10px">Your key stays only on this phone — never uploaded to GitHub and never included when you share your journal or export a backup.</div>
+      </div>
+
       <div class="section-card" style="background:#fbf5e6; border-color:#e3cb95">
         <div class="sec-kicker">Privacy First</div>
         <p style="font-size:13px; color:#4f3820; margin-top:4px; line-height:1.45">
-          All of your bottles, ratings, notes, and label photos stay strictly on your own phone. Nothing is uploaded to any server unless you tap Share or Export.
+          All of your bottles, ratings, notes, and label photos stay strictly on your own phone. Nothing is uploaded to any server unless you tap Share or Export — or you add a Smart Label Reader key, which sends the label photo to the smart reader service only while reading that label.
         </p>
       </div>
     </div>
@@ -5536,6 +5584,466 @@ const WINE_DATA = {
 
 </script>
 <script>
+// Wine label reading: smart label text parser + on-device OCR + optional smart reader.
+// Depends on WINE_DATA (grapes & regions) loaded before this file.
+
+const WJ_GEMINI_KEY = 'wineJournal.geminiKey';
+const WJ_TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+
+function wjNorm(s) {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’'\`]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function wjHasPhrase(hayNorm, phrase) {
+  const p = wjNorm(phrase);
+  if (!p) return false;
+  return (' ' + hayNorm + ' ').includes(' ' + p + ' ');
+}
+
+// Extra label aliases beyond the built-in encyclopedia aliases.
+const WJ_GRAPE_ALIASES = {
+  'malbec': ['malbec', 'gran malbec', 'reserva malbec'],
+  'cabernet-sauvignon': ['cab sauvignon', 'cabernet sauv', 'cab sav'],
+  'pinot-noir': ['pinot nero', 'pinot noir reserve'],
+  'merlot': ['gran merlot'],
+  'zinfandel': ['old vine zin', 'old vines zinfandel'],
+  'syrah': ['syrah shiraz', 'shiraz viognier'],
+  'sangiovese': ['chianti classico', 'brunello di montalcino', 'rosso di montalcino'],
+  'nebbiolo': ['barolo docg', 'barbaresco docg'],
+  'tempranillo': ['crianza', 'gran reserva'],
+  'grenache': ['garnacha tinta', 'gsm blend'],
+  'cabernet-franc': ['cabernet franc reserve'],
+  'petite-sirah': ['petite syrah'],
+  'carmenere': ['gran carmenere'],
+  'red-blend': ['red wine blend', 'proprietary red', 'red table wine', 'cuvee rouge'],
+  'chardonnay': ['chardonay', 'chardonnay reserve'],
+  'sauvignon-blanc': ['sauvignon blanc reserve', 'sb'],
+  'pinot-grigio': ['pinot grigio delle venezie', 'pinot gris reserve'],
+  'riesling': ['dry riesling', 'riesling kabinett', 'riesling spatlese'],
+  'moscato': ['moscato bianco', 'pink moscato'],
+  'chenin-blanc': ['chenin'],
+  'albarino': ['albarino rias baixas'],
+  'gewurztraminer': ['gewurz traminer'],
+  'viognier': ['viognier reserve'],
+  'gruner-veltliner': ['gruener veltliner', 'gruner'],
+  'vermentino': ['vermentino di sardegna', 'vermentino di gallura'],
+  'white-blend': ['white wine blend', 'proprietary white', 'white table wine'],
+  'provence-rose': ['cotes de provence rose', 'provence rose', 'rose de provence', 'provence'],
+  'dry-rose': ['rose wine', 'rose', 'rosado', 'rosato', 'pink wine'],
+  'sweet-rose': ['white zinfandel', 'white zin', 'blush wine'],
+  'champagne': ['champagne brut', 'brut champagne', 'blanc de blancs', 'blanc de noirs', 'brut reserve'],
+  'prosecco': ['prosecco doc', 'prosecco docg', 'extra dry prosecco', 'brut prosecco', 'spumante'],
+  'cava': ['cava brut', 'cava brut nature'],
+  'cremant': ['cremant de loire', 'cremant d alsace', 'cremant de bourgogne', 'cremant de limoux'],
+  'sparkling-rose': ['rose champagne', 'brut rose', 'sparkling rose', 'prosecco rose', 'rose sparkling'],
+  'port': ['porto', 'ruby port', 'tawny port', 'late bottled vintage'],
+  'dessert-wine': ['ice wine', 'icewine', 'sauternes', 'late harvest', 'tokaji', 'dessert wine']
+};
+
+// Aliases that also name a region (or are otherwise ambiguous): only used when nothing stronger matched.
+const WJ_WEAK_GRAPE_ALIASES = new Set(['rioja', 'ribera del duero', 'provence', 'champagne', 'burgundy red', 'bourgogne', 'sancerre', 'chablis', 'chianti', 'brunello', 'barolo', 'barbaresco', 'crianza', 'gran reserva', 'brut', 'veuve', 'moet', 'dom perignon', 'super tuscan', 'blend', 'rose', 'pinot', 'cab', 'sardinia', 'alto adige', 'wachau', 'mosel riesling', 'cahors', 'saint-emilion', 'st emilion', 'pomerol', 'hermitage', 'condrieu', 'vouvray', 'rias baixas', 'tavel', 'porto', 'gsm', 'meritage', 'rolle', 'pigato', 'steen', 'glera', 'valdobbiadene', 'conegliano', 'penedes', 'brut nature', 'spumante', 'asti spumante', 'prosecco doc']);
+
+const WJ_REGION_ALIASES = {
+  'napa-valley': ['napa', 'napa valley', 'oakville', 'rutherford', 'stags leap', 'st helena', 'calistoga', 'yountville'],
+  'sonoma-county': ['sonoma', 'sonoma county', 'sonoma coast', 'russian river', 'russian river valley', 'alexander valley', 'dry creek valley', 'carneros'],
+  'paso-robles': ['paso robles'],
+  'willamette-valley': ['willamette', 'willamette valley', 'dundee hills', 'eola amity hills'],
+  'walla-walla': ['walla walla', 'walla walla valley'],
+  'finger-lakes': ['finger lakes'],
+  'okanagan-valley': ['okanagan', 'okanagan valley'],
+  'mendoza': ['mendoza', 'lujan de cuyo', 'maipu', 'argentina'],
+  'valle-de-uco': ['valle de uco', 'uco valley'],
+  'maipo-valley': ['maipo', 'maipo valley'],
+  'casablanca-valley': ['casablanca valley', 'casablanca'],
+  'champagne': ['champagne', 'reims', 'epernay'],
+  'provence': ['provence', 'cotes de provence', 'bandol', 'var'],
+  'bordeaux': ['bordeaux', 'medoc', 'haut medoc', 'saint emilion', 'st emilion', 'pomerol', 'pessac leognan', 'graves', 'pauillac', 'margaux', 'saint julien'],
+  'burgundy': ['burgundy', 'bourgogne', 'chablis', 'cote de nuits', 'cote de beaune', 'gevrey chambertin', 'meursault', 'pouilly fuisse', 'beaune'],
+  'rhone-valley': ['rhone', 'rhone valley', 'cotes du rhone', 'chateauneuf du pape', 'gigondas', 'vacqueyras', 'crozes hermitage', 'cote rotie'],
+  'loire-valley': ['loire', 'loire valley', 'sancerre', 'vouvray', 'chinon', 'pouilly fume', 'touraine'],
+  'alsace': ['alsace'],
+  'tuscany': ['tuscany', 'toscana', 'chianti', 'chianti classico', 'montalcino', 'bolgheri', 'montepulciano'],
+  'piedmont': ['piedmont', 'piemonte', 'barolo', 'barbaresco', 'asti', 'langhe'],
+  'veneto': ['veneto', 'valpolicella', 'venezie', 'prosecco', 'soave', 'verona'],
+  'sicily': ['sicily', 'sicilia', 'etna', 'sicily doc'],
+  'rioja': ['rioja', 'rioja alta', 'rioja alavesa'],
+  'ribera-del-duero': ['ribera del duero'],
+  'rias-baixas': ['rias baixas'],
+  'douro-valley': ['douro', 'douro valley', 'porto', 'oporto'],
+  'mosel': ['mosel', 'moselle', 'saar'],
+  'wachau': ['wachau', 'kamptal', 'kremstal'],
+  'stellenbosch': ['stellenbosch', 'western cape', 'south africa', 'coastal region'],
+  'barossa-valley': ['barossa', 'barossa valley'],
+  'margaret-river': ['margaret river'],
+  'yarra-valley': ['yarra', 'yarra valley'],
+  'marlborough': ['marlborough', 'new zealand'],
+  'central-otago': ['central otago']
+};
+
+// Country-only hints are weaker than a named region.
+const WJ_WEAK_REGION_ALIASES = new Set(['argentina', 'new zealand', 'south africa', 'var', 'asti', 'langhe', 'verona', 'saar', 'coastal region']);
+
+// Extra sub-region aliases that aren't in the built-in map but appear on labels.
+const WJ_SUBREGION_HINTS = [
+  { phrase: 'santa barbara', regionId: null, country: 'USA' },
+  { phrase: 'columbia valley', regionId: 'walla-walla', country: 'USA' },
+  { phrase: 'washington state', regionId: 'walla-walla', country: 'USA' }
+];
+
+function wjGrapeById(id) { return WINE_DATA.grapes.find(g => g.id === id) || null; }
+function wjRegionById(id) { return WINE_DATA.regions.find(r => r.id === id) || null; }
+
+function wjMatchGrape(text) {
+  const t = wjNorm(text);
+  if (!t) return null;
+  const candidates = [];
+  for (const g of WINE_DATA.grapes) {
+    const names = new Set([g.name, ...(g.name.split('/').map(x => x.trim())), ...(g.aliases || []), ...(WJ_GRAPE_ALIASES[g.id] || [])]);
+    for (const n of names) {
+      const nn = wjNorm(n);
+      if (!nn) continue;
+      if (wjHasPhrase(t, nn)) {
+        const weak = WJ_WEAK_GRAPE_ALIASES.has(n) || WJ_WEAK_GRAPE_ALIASES.has(nn) || nn.length <= 3;
+        candidates.push({ grape: g, alias: nn, weak, len: nn.length });
+      }
+    }
+  }
+  if (!candidates.length) return null;
+  // Prefer strong matches, then the longest (most specific) alias.
+  candidates.sort((a, b) => (a.weak - b.weak) || (b.len - a.len));
+  // Disambiguate rosé vs sparkling rosé vs Provence
+  const strong = candidates.filter(c => !c.weak);
+  const pool = strong.length ? strong : candidates;
+  const hasSparklingWord = /\b(sparkling|brut|champagne|prosecco|cava|cremant|spumante|bubbly)\b/.test(t);
+  const hasRoseWord = /\b(rose|rosado|rosato|blush)\b/.test(t);
+  if (hasSparklingWord && hasRoseWord) {
+    const sr = pool.find(c => c.grape.id === 'sparkling-rose');
+    if (sr) return sr.grape;
+  }
+  if (hasRoseWord && /\b(provence|cotes de provence)\b/.test(t)) {
+    const pr = WINE_DATA.grapes.find(g => g.id === 'provence-rose');
+    if (pr) return pr;
+  }
+  if (/\bwhite zin(fandel)?\b/.test(t)) {
+    return wjGrapeById('sweet-rose');
+  }
+  // "Brut" alone should not override an explicit Prosecco/Cava
+  const top = pool[0];
+  if (top.grape.id === 'champagne') {
+    const other = pool.find(c => ['prosecco', 'cava', 'cremant'].includes(c.grape.id));
+    if (other && !/\bchampagne\b/.test(t)) return other.grape;
+    if (!/\bchampagne\b/.test(t) && top.alias === 'brut' && !/\bbrut\b/.test(t)) return null;
+  }
+  return top.grape;
+}
+
+function wjMatchRegion(text) {
+  const t = wjNorm(text);
+  if (!t) return null;
+  const candidates = [];
+  for (const r of WINE_DATA.regions) {
+    const names = new Set([r.name, ...(WJ_REGION_ALIASES[r.id] || [])]);
+    for (const n of names) {
+      const nn = wjNorm(n);
+      if (!nn) continue;
+      if (wjHasPhrase(t, nn)) {
+        const weak = WJ_WEAK_REGION_ALIASES.has(nn);
+        candidates.push({ region: r, alias: nn, weak, len: nn.length });
+      }
+    }
+  }
+  for (const hint of WJ_SUBREGION_HINTS) {
+    if (wjHasPhrase(t, hint.phrase) && hint.regionId) {
+      const r = wjRegionById(hint.regionId);
+      if (r) candidates.push({ region: r, alias: wjNorm(hint.phrase), weak: true, len: hint.phrase.length });
+    }
+  }
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => (a.weak - b.weak) || (b.len - a.len));
+  return candidates[0].region;
+}
+
+// Fuzzy match for smart-reader output like "Sonoma" or "Pinot Noir / Pinot Gris".
+function wjFuzzyGrape(name) {
+  if (!name) return null;
+  const t = wjNorm(name);
+  const exact = WINE_DATA.grapes.find(g => wjNorm(g.name) === t || g.id === String(name).toLowerCase());
+  if (exact) return exact;
+  return wjMatchGrape(name);
+}
+function wjFuzzyRegion(name) {
+  if (!name) return null;
+  const t = wjNorm(name);
+  const exact = WINE_DATA.regions.find(r => wjNorm(r.name) === t || r.id === String(name).toLowerCase());
+  if (exact) return exact;
+  return wjMatchRegion(name);
+}
+
+const WJ_BOILERPLATE = /\b(alc|alcohol|vol|750|ml|750ml|product of|produced|bottled|imported|contains|sulfites|sulphites|government|warning|pregnant|operated|machinery|health|problems|serve|chilled|appellation|controlee|contr[oô]lee|protegida|denominacion|denominazione|origine|origin|docg?|igt|ava|estate bottled|vinted|table wine|mis en bouteille|embotellado|elaborado|france|italy|italia|spain|espana|usa|california|argentina|chile|australia|net contents|red wine|white wine|wine|vino|vin|brut|reserve|reserva|riserva|grand|cru|vintage)\b/i;
+
+function wjCleanLine(line) {
+  return String(line || '').replace(/[|_*~^=<>{}\[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function wjLineIsNoise(line) {
+  const l = line.trim();
+  if (l.length < 3) return true;
+  const letters = (l.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+  if (letters < 3) return true;
+  if (letters / l.length < 0.5) return true;
+  if (/\b(19[5-9]\d|20[0-2]\d)\b/.test(l) && l.replace(/\d/g, '').trim().length < 3) return true;
+  if (/\b\d{1,2}(\.\d)?\s*%/.test(l)) return true;
+  if (/sulfites|sulphites|government warning|alc\.?\s*\d/i.test(l)) return true;
+  return false;
+}
+
+function wjTitleCase(s) {
+  const small = new Set(['de', 'del', 'di', 'da', 'la', 'le', 'du', 'des', 'of', 'the', 'and', '&', 'von', 'y']);
+  return s.toLowerCase().split(' ').map((w, i) => {
+    if (!w) return w;
+    if (i > 0 && small.has(w)) return w;
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }).join(' ');
+}
+
+function wjLooksShouty(s) {
+  const letters = s.replace(/[^A-Za-z]/g, '');
+  return letters.length > 2 && letters === letters.toUpperCase();
+}
+
+const WJ_WINERY_WORDS = /\b(winery|vineyards?|cellars?|estate|bodega(s)?|bodegas|chateau|château|domaine|cantina|tenuta|casa|quinta|weingut|cave|caves|maison|vignobles|vina|viña|family)\b/i;
+
+function parseWineLabelText(rawText) {
+  const raw = String(rawText || '');
+  let lines = raw.split(/\r?\n/).map(wjCleanLine).filter(Boolean);
+  // Join a lone "Bodega" / "Château" / "Domaine" line with the producer name on the next line.
+  lines = lines.flatMap((l, i, arr) => {
+    if (/^(bodega|bodegas|chateau|château|domaine|cantina|tenuta|quinta|weingut|maison|casa|vina|viña)$/i.test(l) && arr[i + 1]) {
+      arr[i + 1] = l + ' ' + arr[i + 1];
+      return [];
+    }
+    return [l];
+  });
+  const flat = wjNorm(raw);
+  const result = { name: '', winery: '', vintage: '', grapeId: '', grapeName: '', regionId: '', regionName: '', country: '', style: '', text: raw };
+
+  // Vintage: any 1950–2029 year, ignoring alcohol percentages.
+  const yearMatches = raw.replace(/\d{1,2}(\.\d+)?\s*%/g, ' ').match(/\b(19[5-9]\d|20[0-2]\d)\b/g);
+  if (yearMatches && yearMatches.length) result.vintage = yearMatches[0];
+
+  const grape = wjMatchGrape(raw);
+  if (grape) {
+    result.grapeId = grape.id;
+    result.grapeName = grape.name;
+    result.style = grape.style;
+  }
+  let region = wjMatchRegion(raw);
+  // Rosé from Provence: make sure Provence rosé style wins
+  if (grape && grape.id === 'provence-rose' && !region) region = wjRegionById('provence');
+  if (grape && grape.id === 'champagne' && !region && /\bchampagne\b/.test(flat)) region = wjRegionById('champagne');
+  if (region) {
+    result.regionId = region.id;
+    result.regionName = region.name;
+    result.country = region.country;
+  }
+  if (!result.style) {
+    if (/\b(rose|rosado|rosato)\b/.test(flat)) result.style = 'rose';
+    else if (/\b(sparkling|brut|spumante|bubbly)\b/.test(flat)) result.style = 'sparkling';
+  }
+
+  // Candidate name lines: skip noise and pure boilerplate.
+  const useful = lines.filter(l => !wjLineIsNoise(l));
+  const grapeWords = new Set();
+  for (const g of WINE_DATA.grapes) {
+    for (const n of [g.name, ...(g.aliases || [])]) wjNorm(n).split(' ').forEach(w => w.length > 2 && grapeWords.add(w));
+  }
+  const isGrapeOnlyLine = (l) => {
+    const words = wjNorm(l).split(' ').filter(Boolean);
+    return words.length > 0 && words.every(w => grapeWords.has(w) || /^(19|20)\d\d$/.test(w) || ['reserve', 'reserva', 'estate', 'dry', 'brut', 'nv'].includes(w));
+  };
+  const isRegionOnlyLine = (l) => {
+    const n = wjNorm(l);
+    if (!n) return false;
+    const words = n.split(' ');
+    return words.length <= 4 && !!wjMatchRegion(l) && !WJ_WINERY_WORDS.test(l) && words.every(w => {
+      return true;
+    }) && !/[a-z]{3,}/.test('') ;
+  };
+
+  const regionNames = new Set();
+  for (const r of WINE_DATA.regions) { regionNames.add(wjNorm(r.name)); for (const a of (WJ_REGION_ALIASES[r.id] || [])) regionNames.add(wjNorm(a)); }
+  const regionOnly = (l) => regionNames.has(wjNorm(l)) || /^(napa|sonoma|mendoza|provence|tuscany|toscana|marlborough|rioja|bordeaux|burgundy|bourgogne)( valley| county)?$/.test(wjNorm(l));
+
+  const nameCandidates = useful.filter(l => {
+    const n = wjNorm(l);
+    if (!n) return false;
+    if (regionOnly(l)) return false;
+    if (/^(product of|produced|bottled|imported|mis en|embotellado)/.test(n)) return false;
+    if (/\b(appellation|controlee|denominazione|denominacion|indicazione)\b/.test(n)) return false;
+    if (/^(red|white|rose|sparkling)?\s*(wine|vino|vin)$/.test(n)) return false;
+    return true;
+  });
+
+  const pretty = (l) => wjLooksShouty(l) ? wjTitleCase(l) : l;
+
+  // Winery: a line with winery-type words, else the first strong non-grape line.
+  let wineryLine = nameCandidates.find(l => WJ_WINERY_WORDS.test(l) && !isGrapeOnlyLine(l));
+  const brandLines = nameCandidates.filter(l => !isGrapeOnlyLine(l));
+  if (!wineryLine && brandLines.length) wineryLine = brandLines[0];
+
+  // Wine name: winery + grape when the grape is named on the label, otherwise the most prominent brand line.
+  const grapeLine = useful.find(l => isGrapeOnlyLine(l) && grape && wjMatchGrape(l) && wjMatchGrape(l).id === grape.id);
+  if (wineryLine) {
+    result.winery = pretty(wineryLine);
+    if (grape) {
+      const wl = result.winery;
+      const grapeShort = grape.name.split('/')[0].trim();
+      result.name = wjNorm(wl).includes(wjNorm(grapeShort)) ? wl : (wl + ' ' + grapeShort);
+    } else {
+      result.name = result.winery;
+    }
+  } else if (grapeLine && grape) {
+    result.name = pretty(grapeLine);
+  } else if (nameCandidates.length) {
+    result.name = pretty(nameCandidates[0]);
+  }
+  // A second brand line that isn't the winery can be part of the name (e.g. "Catena Zapata")
+  if (wineryLine && brandLines.length > 1 && brandLines[0] !== wineryLine) {
+    // keep as is
+  }
+  if (!result.winery && result.name && !grape) result.winery = '';
+  if (result.name && result.vintage && result.name.includes(result.vintage)) {
+    result.name = result.name.replace(result.vintage, '').replace(/\s+/g, ' ').trim();
+  }
+  if (result.winery && result.name && wjNorm(result.winery) === wjNorm(result.name) && grape) {
+    // fine
+  }
+  return result;
+}
+
+// ---------- On-device OCR (lazy-loaded) ----------
+let wjTesseractPromise = null;
+function wjLoadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (wjTesseractPromise) return wjTesseractPromise;
+  wjTesseractPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = WJ_TESSERACT_URL;
+    s.async = true;
+    s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('reader-unavailable'));
+    s.onerror = () => { wjTesseractPromise = null; reject(new Error('reader-unavailable')); };
+    document.head.appendChild(s);
+  });
+  return wjTesseractPromise;
+}
+
+async function wjRunOcr(imageDataUrl) {
+  const T = await wjLoadTesseract();
+  const res = await T.recognize(imageDataUrl, 'eng');
+  return (res && res.data && res.data.text) || '';
+}
+
+// ---------- Optional smart reader ----------
+function wjGetGeminiKey() {
+  try { return (localStorage.getItem(WJ_GEMINI_KEY) || '').trim(); } catch (_) { return ''; }
+}
+function wjSetGeminiKey(k) {
+  try {
+    if (k) localStorage.setItem(WJ_GEMINI_KEY, k.trim());
+    else localStorage.removeItem(WJ_GEMINI_KEY);
+  } catch (_) {}
+}
+
+function wjStripFences(txt) {
+  let s = String(txt || '').trim();
+  s = s.replace(/^\`\`\`(?:json)?\s*/i, '').replace(/\`\`\`\s*$/i, '').trim();
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) s = s.slice(a, b + 1);
+  return s;
+}
+
+async function wjSmartRead(imageDataUrl, key) {
+  const b64 = String(imageDataUrl).split(',')[1] || '';
+  const grapeNames = WINE_DATA.grapes.map(g => g.name).join('; ');
+  const regionNames = WINE_DATA.regions.map(r => r.name + ' (' + r.country + ')').join('; ');
+  const prompt = 'Read this wine bottle label. Reply with ONLY a JSON object with exactly these keys: ' +
+    '{"name": "", "winery": "", "vintage": "", "grape": "", "region": "", "style": "red|white|rose|sparkling", "expect": ""}. ' +
+    '"name" is the wine name as a shopper would say it (winery + grape or cuvée). "vintage" is a 4-digit year or "" if non-vintage. ' +
+    'For "grape", use one of these names when it fits: ' + grapeNames + '. ' +
+    'For "region", use one of these names when it fits: ' + regionNames + '. ' +
+    '"expect" is one short sentence on what to expect in the glass. Use "" for anything you cannot read.';
+  const body = {
+    contents: [{ parts: [
+      { text: prompt },
+      { inline_data: { mime_type: 'image/jpeg', data: b64 } }
+    ] }],
+    generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+  };
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  let lastErr = null;
+  for (const m of models) {
+    let resp;
+    try {
+      resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + encodeURIComponent(key), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    } catch (e) { lastErr = new Error('network'); continue; }
+    if (resp.status === 404 || resp.status === 400) {
+      // 400 can also mean a bad key; check the message before trying the next model.
+      let msg = '';
+      try { const j = await resp.clone().json(); msg = (j.error && j.error.message) || ''; } catch (_) {}
+      if (resp.status === 400 && /api key|API_KEY/i.test(msg)) throw new Error('bad-key');
+      lastErr = new Error('unsupported');
+      continue;
+    }
+    if (resp.status === 401 || resp.status === 403) throw new Error('bad-key');
+    if (resp.status === 429) throw new Error('quota');
+    if (!resp.ok) { lastErr = new Error('http-' + resp.status); continue; }
+    const data = await resp.json();
+    const txt = (((data.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
+    const parsed = JSON.parse(wjStripFences(txt));
+    return parsed;
+  }
+  throw lastErr || new Error('failed');
+}
+
+function wjSmartResultToFields(obj) {
+  const o = obj || {};
+  const out = { name: '', winery: '', vintage: '', grapeId: '', grapeName: '', regionId: '', regionName: '', country: '', style: '', expect: '' };
+  out.name = String(o.name || '').trim();
+  out.winery = String(o.winery || '').trim();
+  const vy = String(o.vintage || '').match(/\b(19[5-9]\d|20[0-2]\d)\b/);
+  out.vintage = vy ? vy[1] : (/^nv$/i.test(String(o.vintage || '').trim()) ? 'NV' : '');
+  const g = wjFuzzyGrape(o.grape) || wjFuzzyGrape(o.name);
+  if (g) { out.grapeId = g.id; out.grapeName = g.name; out.style = g.style; }
+  const r = wjFuzzyRegion(o.region);
+  if (r) { out.regionId = r.id; out.regionName = r.name; out.country = r.country; }
+  const st = String(o.style || '').toLowerCase().replace('rosé', 'rose');
+  if (!out.style && ['red', 'white', 'rose', 'sparkling', 'dessert'].includes(st)) out.style = st;
+  out.expect = String(o.expect || '').trim();
+  return out;
+}
+
+async function wjTestGeminiKey(key) {
+  const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key));
+  if (resp.ok) return { ok: true };
+  if (resp.status === 400 || resp.status === 401 || resp.status === 403) return { ok: false, reason: 'That key was not accepted. Double-check you copied the whole key.' };
+  if (resp.status === 429) return { ok: false, reason: 'The key works but has hit its free limit for now. Try again later.' };
+  return { ok: false, reason: 'Could not reach the smart reader (status ' + resp.status + ').' };
+}
+
+window.parseWineLabelText = parseWineLabelText;
+
+</script>
+<script>
 (() => {
   'use strict';
 
@@ -6003,6 +6511,7 @@ const WINE_DATA = {
     renderLabelPreview();
     renderBuyAgainToggle();
     document.querySelectorAll('#f-chips .tchip').forEach(el => el.classList.remove('on'));
+    resetLabelReading();
   }
 
   function openEditBottle(id) {
@@ -7070,9 +7579,10 @@ const WINE_DATA = {
       if (!file) return;
       try {
         formPhotoDataUrl = await resizeImageFile(file, 500, 0.78);
+        try { formReadImage = await resizeImageFile(file, 1280, 0.85); } catch (_) { formReadImage = formPhotoDataUrl; }
         formPhotoRemoved = false;
         renderLabelPreview();
-        showToast('Label photo attached!');
+        readLabelPhoto();
       } catch (_) {
         showToast('Could not read that photo.');
       }
@@ -7084,6 +7594,7 @@ const WINE_DATA = {
       formPhotoDataUrl = null;
       formPhotoRemoved = true;
       renderLabelPreview();
+      resetLabelReading();
     };
 
     $('f-grape').onchange = updateGrapeUnlockBadge;
@@ -7253,6 +7764,147 @@ const WINE_DATA = {
     });
 
     window.addEventListener('hashchange', checkIncomingShareHash);
+
+    $('btn-reread-label').onclick = () => readLabelPhoto();
+    $('link-smart-settings').onclick = () => {
+      showView('share');
+      const card = $('smart-reader-card');
+      setTimeout(() => {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('flash');
+        setTimeout(() => card.classList.remove('flash'), 1600);
+      }, 80);
+    };
+    $('btn-smart-save').onclick = () => {
+      const v = $('smart-key-input').value.trim();
+      if (!v) { $('smart-key-status').textContent = 'Paste a key first, or tap Clear to use the free built-in reader.'; return; }
+      wjSetGeminiKey(v);
+      $('smart-key-input').value = '';
+      refreshSmartKeyUi();
+      $('smart-key-status').textContent = 'Saved on this phone. Snap Label will use the Smart Label Reader.';
+    };
+    $('btn-smart-clear').onclick = () => {
+      wjSetGeminiKey('');
+      $('smart-key-input').value = '';
+      refreshSmartKeyUi();
+      $('smart-key-status').textContent = 'Key removed. Snap Label is back to the free built-in reader.';
+    };
+    $('btn-smart-test').onclick = async () => {
+      const typed = $('smart-key-input').value.trim();
+      const key = typed || wjGetGeminiKey();
+      if (!key) { $('smart-key-status').textContent = 'Paste a key first, then tap Test Key.'; return; }
+      $('smart-key-status').textContent = 'Testing key…';
+      try {
+        const res = await wjTestGeminiKey(key);
+        $('smart-key-status').textContent = res.ok ? 'Key works! Tap Save on This Phone to start using it.' : res.reason;
+      } catch (_) {
+        $('smart-key-status').textContent = 'Could not reach the smart reader. Check your connection and try again.';
+      }
+    };
+    refreshSmartKeyUi();
+  }
+
+
+  // ---------- Label reading (Snap Label) ----------
+  let formReadImage = null;      // higher-resolution copy used only for reading the label
+  let labelReadSeq = 0;
+  let autoFilled = {};           // field -> value last auto-filled, so a re-read can replace it
+
+  function setReadStatus(text, kind) {
+    const el = $('label-read-status');
+    if (!text) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.textContent = text;
+    el.className = 'read-pill' + (kind ? ' ' + kind : '');
+  }
+
+  function canFill(fieldId, key) {
+    const cur = $(fieldId).value.trim();
+    return !cur || (autoFilled[key] !== undefined && cur === autoFilled[key]);
+  }
+
+  function applyLabelFields(f) {
+    const filled = [];
+    if (f.name && canFill('f-name', 'name')) { $('f-name').value = f.name; autoFilled.name = f.name; filled.push('name'); }
+    if (f.winery && canFill('f-winery', 'winery')) { $('f-winery').value = f.winery; autoFilled.winery = f.winery; filled.push('winery'); }
+    if (f.vintage && canFill('f-vintage', 'vintage')) { $('f-vintage').value = f.vintage; autoFilled.vintage = f.vintage; filled.push('vintage'); }
+    if (f.grapeId && GRAPE_MAP.has(f.grapeId) && (!$('f-grape').value || autoFilled.grape)) {
+      $('f-grape').value = f.grapeId; autoFilled.grape = f.grapeId; updateGrapeUnlockBadge(); filled.push('grape');
+    }
+    if (f.style) {
+      const grapeStyle = GRAPE_MAP.get($('f-grape').value)?.style;
+      if (!grapeStyle || grapeStyle === f.style) setFormStyle(f.style);
+    }
+    if (f.regionId && REGION_MAP.has(f.regionId) && (!$('f-region').value || autoFilled.region)) {
+      $('f-region').value = f.regionId; autoFilled.region = f.regionId; filled.push('region');
+    }
+    const note = $('label-expect-note');
+    if (f.expect) { note.textContent = 'What to expect: ' + f.expect; note.classList.remove('hidden'); }
+    else note.classList.add('hidden');
+    return filled;
+  }
+
+  async function readLabelPhoto() {
+    if (!formPhotoDataUrl) { showToast('Snap or choose a label photo first.'); return; }
+    const seq = ++labelReadSeq;
+    const img = formReadImage || formPhotoDataUrl;
+    $('btn-reread-label').classList.remove('hidden');
+    setReadStatus('Reading label…', 'busy');
+
+    const key = wjGetGeminiKey();
+    let smartNote = '';
+    if (key) {
+      try {
+        const obj = await wjSmartRead(img, key);
+        if (seq !== labelReadSeq) return;
+        const f = wjSmartResultToFields(obj);
+        const filled = applyLabelFields(f);
+        if (filled.length || f.name || f.grapeId) {
+          setReadStatus('Auto-filled with Smart Label Reader — double-check and tap Save', 'ok');
+          return;
+        }
+        smartNote = 'Smart Label Reader couldn’t make out this label — tried the free built-in reader. ';
+      } catch (e) {
+        if (seq !== labelReadSeq) return;
+        const why = e && e.message === 'bad-key' ? 'your key wasn’t accepted' : e && e.message === 'quota' ? 'the free limit was reached' : 'it couldn’t connect';
+        smartNote = 'Smart Label Reader unavailable (' + why + ') — used the free built-in reader. ';
+      }
+    }
+
+    if (navigator.onLine === false) {
+      setReadStatus('Photo saved — you’re offline, so pick the grape & region below', 'warn');
+      return;
+    }
+    try {
+      const text = await wjRunOcr(img);
+      if (seq !== labelReadSeq) return;
+      const parsed = parseWineLabelText(text);
+      const filled = applyLabelFields(parsed);
+      if (filled.length) {
+        setReadStatus(smartNote + 'Auto-filled from label — tap any field to adjust', 'ok');
+      } else {
+        setReadStatus(smartNote + 'Photo saved — couldn’t read the label clearly, so pick the grape & region below', 'warn');
+      }
+    } catch (_) {
+      if (seq !== labelReadSeq) return;
+      setReadStatus('Photo saved — the label reader couldn’t load (offline?), so pick the grape & region below', 'warn');
+    }
+  }
+
+  function resetLabelReading() {
+    labelReadSeq++;
+    formReadImage = null;
+    autoFilled = {};
+    setReadStatus('', '');
+    $('btn-reread-label').classList.add('hidden');
+    $('label-expect-note').classList.add('hidden');
+  }
+
+  function refreshSmartKeyUi() {
+    const has = !!wjGetGeminiKey();
+    const badge = $('smart-key-badge');
+    badge.textContent = has ? 'Active on this phone' : 'Using free built-in reader';
+    badge.style.background = has ? '#fbf3df' : '';
+    $('smart-key-input').placeholder = has ? 'A key is saved on this phone' : 'Paste your key here';
   }
 
   // ---------- Init ----------
