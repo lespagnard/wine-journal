@@ -841,6 +841,38 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .smart-status{font-size:12.5px; color:var(--ink-soft); margin-top:8px; min-height:16px}
 #smart-reader-card.flash{box-shadow:0 0 0 3px var(--gold)}
 
+/* ---------- 5-tab nav ---------- */
+.bottom-nav{grid-template-columns:repeat(5,1fr)}
+.nav-btn{font-size:11px}
+
+/* ---------- Cellar ---------- */
+.log-status-seg{display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#efe6d6; padding:4px; border-radius:14px; margin-bottom:12px}
+.log-status-seg button{height:42px; border-radius:11px; font-weight:700; font-size:14px; color:var(--ink-soft)}
+.log-status-seg button.on{background:linear-gradient(135deg,#7d2440,#4a0f22); color:#fbeedb; box-shadow:0 3px 8px rgba(74,15,34,.2)}
+.qty-stepper{display:inline-flex; align-items:center; gap:0; border:1px solid var(--line); border-radius:12px; background:#fff; overflow:hidden}
+.qty-stepper button{width:44px; height:42px; font-size:22px; font-weight:700; color:var(--merlot); background:#fbf7ef}
+.qty-stepper output{min-width:52px; text-align:center; font-family:"Playfair Display",Georgia,serif; font-size:20px; font-weight:600; color:var(--ink)}
+.qty-mini{display:inline-flex; align-items:center; border:1px solid #e3cb95; border-radius:999px; background:#fbf3df; overflow:hidden; flex-shrink:0}
+.qty-mini button{width:30px; height:30px; font-size:17px; font-weight:700; color:var(--merlot)}
+.qty-mini span{min-width:30px; text-align:center; font-weight:700; font-size:12.5px; color:#5a3f18}
+.cellar-card{display:flex; flex-direction:column; gap:9px; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:11px; box-shadow:0 3px 10px rgba(74,15,34,.055)}
+.cellar-main{display:flex; gap:12px; align-items:stretch; text-align:left; width:100%}
+.cellar-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding-top:8px; border-top:1px dashed #eee4d3}
+.loc-tag{font-size:11.5px; font-weight:600; color:#5a3f18; background:#fbf5e6; border:1px solid #e6d3a8; padding:3px 9px; border-radius:999px}
+.open-rate-btn{padding:7px 13px; border-radius:999px; font-size:12.5px; font-weight:700; color:#fbeedb; background:linear-gradient(135deg,#7d2440,#4a0f22)}
+.story-open-btn{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:46px; margin-top:14px; border-radius:14px; position:relative; z-index:2;
+  background:linear-gradient(135deg,#e5c88e,#c49647); color:#3a0d1c; font-weight:700; font-size:15px}
+.cellar-pill{font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; background:#fbf3df; color:#6b4e1c; border:1px solid #e3cb95}
+.region-pick-row{display:flex; gap:8px; align-items:stretch}
+.region-pick-row select{flex:1; min-width:0}
+.btn-custom-region{flex-shrink:0; padding:0 12px; border-radius:12px; font-weight:700; font-size:13px; color:#3a0d1c;
+  background:linear-gradient(135deg,#e5c88e,#c49647); white-space:nowrap}
+.mini-map{border-radius:14px; overflow:hidden; background:radial-gradient(120% 120% at 50% 30%, #4a1226 0%, #340c1b 60%, #270914 100%); border:1px solid rgba(212,175,106,.45); cursor:crosshair; touch-action:manipulation}
+.mini-map svg{display:block; width:100%; height:auto}
+.mini-map-hint{font-size:12px; color:var(--ink-soft); margin-top:5px}
+.custom-tag{font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8a6a2e}
+
+
 </style>
 </head>
 <body>
@@ -991,6 +1023,45 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     </div>
   </section>
 
+
+  <!-- ================= VIEW: MY CELLAR ================= -->
+  <section id="view-cellar" class="screen-view" aria-label="My Cellar">
+    <header class="hero">
+      <div class="hero-top">
+        <div class="hero-brand">Bottles on Hand</div>
+      </div>
+      <h2>My <span>Cellar</span></h2>
+      <div class="stats">
+        <div class="stat"><b id="cellar-stat-bottles">0</b><small>Bottles on Hand</small></div>
+        <div class="stat"><b id="cellar-stat-wines">0</b><small>Different Wines</small></div>
+        <div class="stat"><b id="cellar-stat-regions">0</b><small>Regions</small></div>
+      </div>
+    </header>
+    <div class="page-body">
+      <button type="button" class="cta-gold" id="btn-cellar-add">+ Add to Cellar</button>
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="cellar-search" class="search-input" placeholder="Search name, winery, region, storage">
+      </div>
+      <div class="pills" id="cellar-filters" role="tablist" aria-label="Filter cellar">
+        <button type="button" class="pill on" data-cfilter="all">All</button>
+        <button type="button" class="pill" data-cfilter="red">Red</button>
+        <button type="button" class="pill" data-cfilter="white">White</button>
+        <button type="button" class="pill" data-cfilter="rose">Rosé</button>
+        <button type="button" class="pill" data-cfilter="sparkling">Sparkling</button>
+      </div>
+      <div id="cellar-list" class="bottle-list"></div>
+      <div id="cellar-empty" class="empty-card hidden">
+        <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 2h6v5c0 2 3 3 3 6v8a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-8c0-3 3-4 3-6z"/></svg></div>
+        <h3>Your cellar is waiting</h3>
+        <p>Add bottles you’ve bought but haven’t opened yet — scan the barcode or snap the label, set how many you have, and note where they’re stored.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn-merlot" id="btn-cellar-empty-add">+ Add to Cellar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= VIEW 2: QUICK LOG ================= -->
   <section id="view-log" class="screen-view" aria-label="Log a Bottle">
     <header class="hero">
@@ -1063,6 +1134,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <form id="bottle-form" novalidate>
         <input type="hidden" id="edit-bottle-id" value="">
 
+        <div class="log-status-seg" id="log-status-seg" role="group" aria-label="Tasted or in my cellar">
+          <button type="button" class="on" data-logstatus="tasted">🍷 Tasted It</button>
+          <button type="button" data-logstatus="cellar">🍾 In My Cellar</button>
+        </div>
+
         <div class="form-card">
           <div class="form-title">Bottle Details</div>
           <div class="field">
@@ -1090,7 +1166,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
           </div>
           <div class="field">
             <label for="f-region">Wine Region (drops a pin on your World Map)</label>
-            <select id="f-region"></select>
+            <div class="region-pick-row">
+              <select id="f-region"></select>
+              <button type="button" class="btn-custom-region" id="btn-add-custom-region" title="Add a region that isn’t on the list">+ Custom</button>
+            </div>
           </div>
           <div class="two-col">
             <div class="field">
@@ -1108,7 +1187,23 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
           </div>
         </div>
 
-        <div class="form-card">
+        <div class="form-card hidden" id="cellar-fields">
+          <div class="form-title">In My Cellar</div>
+          <div class="field">
+            <label>Quantity (bottles on hand)</label>
+            <div class="qty-stepper" id="f-qty-stepper">
+              <button type="button" data-qty="-1" aria-label="Fewer bottles">−</button>
+              <output id="f-qty-value">1</output>
+              <button type="button" data-qty="1" aria-label="More bottles">+</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-location">Where it’s stored (optional)</label>
+            <input type="text" id="f-location" placeholder="e.g., Wine fridge, Bottom rack, Save for anniversary" maxlength="60">
+          </div>
+        </div>
+
+        <div class="form-card" id="rating-card">
           <div class="form-title">Rating &amp; Tasting Notes</div>
           <div class="field">
             <label>Who’s Tasting?</label>
@@ -1297,6 +1392,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 2h6v5c0 2 3 3 3 6v8a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-8c0-3 3-4 3-6z"/></svg>
       Journey
     </button>
+    <button type="button" class="nav-btn" data-nav="cellar" id="nav-cellar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.3h18M3 14.6h18M9 4v5.3M15 9.3v5.3M9 14.6V20"/></svg>
+      Cellar
+    </button>
     <button type="button" class="nav-btn" data-nav="log" id="nav-log">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
       Log
@@ -1391,6 +1490,77 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <button type="button" class="modal-close" data-close="modal-zoom" aria-label="Close">×</button>
     </div>
     <img id="zoom-img" class="zoom-img" alt="Zoomed bottle label">
+  </div>
+</div>
+
+
+<!-- Open & Rate sheet -->
+<div id="modal-open-rate" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Open and Rate">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div>
+        <div class="sec-kicker">From My Cellar</div>
+        <div class="sec-heading" id="open-rate-title">Open &amp; Rate</div>
+      </div>
+      <button type="button" class="modal-close" data-close="modal-open-rate" aria-label="Close">×</button>
+    </div>
+    <p id="open-rate-note" style="font-size:13px; color:var(--ink-soft); margin-bottom:10px"></p>
+    <div class="who-seg" id="or-who-seg">
+      <button type="button" data-taster="bre">Bre</button>
+      <button type="button" data-taster="brandon">Brandon</button>
+      <button type="button" data-taster="both">Both</button>
+    </div>
+    <div id="or-rater-bre" class="rater-block bre">
+      <div class="rater-head"><span class="rater-dot bre"></span> Bre’s Rating &amp; Note</div>
+      <div class="glass-picker"><div class="glass-btns" id="or-glasses-bre"></div><div class="glass-label" id="or-lbl-bre">Tap to rate</div></div>
+      <div class="field" style="margin-top:8px"><textarea id="or-note-bre" placeholder="What did Bre taste?"></textarea></div>
+    </div>
+    <div id="or-rater-brandon" class="rater-block brandon">
+      <div class="rater-head"><span class="rater-dot brandon"></span> Brandon’s Rating &amp; Note</div>
+      <div class="glass-picker"><div class="glass-btns" id="or-glasses-brandon"></div><div class="glass-label" id="or-lbl-brandon">Tap to rate</div></div>
+      <div class="field" style="margin-top:8px"><textarea id="or-note-brandon" placeholder="What did Brandon taste?"></textarea></div>
+    </div>
+    <button type="button" id="or-buy-again" class="buy-toggle" aria-pressed="false" style="margin-top:10px"><span>♥ Buy Again</span><span id="or-buy-again-state">Off</span></button>
+    <div style="display:flex; gap:8px; margin-top:12px">
+      <button type="button" class="btn-outline" data-close="modal-open-rate" style="flex:1">Cancel</button>
+      <button type="button" class="cta-gold" id="btn-open-rate-save" style="flex:2; min-height:44px">Save to My Wine Journey</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Custom Region -->
+<div id="modal-region" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Add Custom Region">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div>
+        <div class="sec-kicker">Not on the list?</div>
+        <div class="sec-heading">Add Custom Region</div>
+      </div>
+      <button type="button" class="modal-close" data-close="modal-region" aria-label="Close">×</button>
+    </div>
+    <div class="field">
+      <label for="cr-name">Region Name *</label>
+      <input type="text" id="cr-name" placeholder="e.g., Hermann, Lodi, Santorini" maxlength="60">
+    </div>
+    <div class="field">
+      <label for="cr-country">Country *</label>
+      <input type="text" id="cr-country" list="cr-country-list" placeholder="Pick or type a country" maxlength="40" autocomplete="off">
+      <datalist id="cr-country-list"></datalist>
+    </div>
+    <div class="field">
+      <label>Place the pin — tap the map to fine-tune</label>
+      <div class="mini-map" id="cr-mini-map"></div>
+      <div class="mini-map-hint" id="cr-pin-hint">Pick a country to place a starting pin, then tap to adjust.</div>
+    </div>
+    <div class="field">
+      <label for="cr-desc">Short description (optional)</label>
+      <input type="text" id="cr-desc" placeholder="e.g., Missouri River valley wineries" maxlength="120">
+    </div>
+    <div id="cr-error" class="smart-status" style="color:#9c2638"></div>
+    <div style="display:flex; gap:8px; margin-top:8px">
+      <button type="button" class="btn-outline" data-close="modal-region" style="flex:1">Cancel</button>
+      <button type="button" class="cta-gold" id="btn-save-custom-region" style="flex:2; min-height:44px">Save Region</button>
+    </div>
   </div>
 </div>
 
@@ -6133,6 +6303,7 @@ window.parseWineLabelText = parseWineLabelText;
       }
       const w = localStorage.getItem(WHO_KEY);
       if (w === 'bre' || w === 'brandon') activeWho = w;
+      loadCustomRegions();
     } catch (_) {}
   }
 
@@ -6287,7 +6458,8 @@ window.parseWineLabelText = parseWineLabelText;
             <div class="who-badges">
               ${breR ? `<span class="badge bre">Bre ${breR}</span>` : ''}
               ${branR ? `<span class="badge brandon">Brandon ${branR}</span>` : ''}
-              ${(!breR && !branR) ? '<span class="badge" style="background:#f3ebdd; color:#6b5560">Unrated</span>' : ''}
+              ${(!breR && !branR && !isCellar(b)) ? '<span class="badge" style="background:#f3ebdd; color:#6b5560">Unrated</span>' : ''}
+              ${isCellar(b) ? '<span class="cellar-pill">🍾 In cellar ×' + qtyOf(b) + '</span>' : ''}
             </div>
             ${b.buyAgain ? '<span class="again-pill">♥ Buy Again</span>' : ''}
           </div>
@@ -6304,7 +6476,7 @@ window.parseWineLabelText = parseWineLabelText;
     if (target) target.classList.add('active');
 
     document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.classList.toggle('on', btn.dataset.nav === view || (view === 'story' && btn.dataset.nav === 'home'));
+      btn.classList.toggle('on', btn.dataset.nav === view || (view === 'story' && btn.dataset.nav === storyReturnView));
     });
 
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -6312,6 +6484,7 @@ window.parseWineLabelText = parseWineLabelText;
     if (view === 'home') renderHome();
     if (view === 'map') renderMap();
     if (view === 'share') renderShare();
+    if (view === 'cellar') renderCellar();
   }
 
   // ---------- VIEW 1: HOME ----------
@@ -6322,17 +6495,18 @@ window.parseWineLabelText = parseWineLabelText;
 
   function renderHome() {
     updateWhoButtons();
-    const regionSet = new Set(bottles.map(b => b.regionId || b.regionName).filter(Boolean));
-    const grapeSet = new Set(bottles.map(b => b.grapeId || b.grapeName).filter(Boolean));
-    $('stat-bottles').textContent = String(bottles.length);
+    const tasted = tastedBottles();
+    const regionSet = new Set(tasted.map(b => b.regionId || b.regionName).filter(Boolean));
+    const grapeSet = new Set(tasted.map(b => b.grapeId || b.grapeName).filter(Boolean));
+    $('stat-bottles').textContent = String(tasted.length);
     $('stat-regions').textContent = String(regionSet.size);
     $('stat-grapes').textContent = String(grapeSet.size);
 
-    const hasSamples = bottles.some(b => b.isSample);
+    const hasSamples = tasted.some(b => b.isSample);
     $('sample-banner').classList.toggle('hidden', !hasSamples);
 
     const q = normKey(homeSearch);
-    const filtered = bottles.filter(b => {
+    const filtered = tasted.filter(b => {
       if (homeFilter === 'buyAgain' && !b.buyAgain) return false;
       if (['red', 'white', 'rose', 'sparkling'].includes(homeFilter) && b.style !== homeFilter) return false;
       if (q) {
@@ -6348,7 +6522,7 @@ window.parseWineLabelText = parseWineLabelText;
     const listEl = $('home-bottle-list');
     const emptyEl = $('home-empty');
 
-    if (bottles.length === 0) {
+    if (tasted.length === 0) {
       listEl.innerHTML = '';
       emptyEl.classList.remove('hidden');
     } else {
@@ -6360,7 +6534,7 @@ window.parseWineLabelText = parseWineLabelText;
       }
     }
 
-    const countrySet = new Set(bottles.map(b => b.country || REGION_MAP.get(b.regionId)?.country).filter(Boolean));
+    const countrySet = new Set(bottles.map(b => b.country || REGION_MAP.get(b.regionId)?.country).filter(Boolean)); // all bottles incl. cellar pins
     $('home-map-teaser-sub').textContent = regionSet.size
       ? `${regionSet.size} wine ${regionSet.size === 1 ? 'region' : 'regions'} across ${countrySet.size} ${countrySet.size === 1 ? 'country' : 'countries'} pinned so far`
       : 'Pin every wine region you’ve tasted around the world';
@@ -6386,21 +6560,7 @@ window.parseWineLabelText = parseWineLabelText;
     }
     grapeSel.innerHTML = gHtml;
 
-    const regSel = $('f-region');
-    const byCountry = new Map();
-    for (const r of WINE_DATA.regions) {
-      if (!byCountry.has(r.country)) byCountry.set(r.country, []);
-      byCountry.get(r.country).push(r);
-    }
-    let rHtml = '<option value="">Choose wine region…</option>';
-    for (const [country, list] of byCountry.entries()) {
-      rHtml += `<optgroup label="${esc(country)}">`;
-      for (const r of list) {
-        rHtml += `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.country)})</option>`;
-      }
-      rHtml += '</optgroup>';
-    }
-    regSel.innerHTML = rHtml;
+    fillRegionSelect();
 
     $('f-chips').innerHTML = WINE_DATA.chips.map(c =>
       `<button type="button" class="tchip" data-chip="${esc(c)}">${esc(c)}</button>`
@@ -6512,6 +6672,10 @@ window.parseWineLabelText = parseWineLabelText;
     renderBuyAgainToggle();
     document.querySelectorAll('#f-chips .tchip').forEach(el => el.classList.remove('on'));
     resetLabelReading();
+    formQty = 1;
+    $('f-location').value = '';
+    renderQty();
+    setLogStatus('tasted');
   }
 
   function openEditBottle(id) {
@@ -6561,6 +6725,11 @@ window.parseWineLabelText = parseWineLabelText;
       setFormMode('label');
       renderLabelPreview();
     }
+    setLogStatus(isCellar(b) ? 'cellar' : 'tasted');
+    formQty = qtyOf(b);
+    renderQty();
+    $('f-location').value = b.location || '';
+    if (b.regionId && REGION_MAP.has(b.regionId)) $('f-region').value = b.regionId;
 
     showView('log');
   }
@@ -6635,7 +6804,7 @@ window.parseWineLabelText = parseWineLabelText;
   function matchRegionFromText(text) {
     const t = normKey(text);
     if (!t) return null;
-    for (const r of WINE_DATA.regions) {
+    for (const r of allRegions()) {
       if (t.includes(normKey(r.name))) return r;
     }
     return null;
@@ -6727,8 +6896,12 @@ window.parseWineLabelText = parseWineLabelText;
       brandon: branData,
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
-      isSample: false
+      isSample: false,
+      status: formLogStatus,
+      qty: formLogStatus === 'cellar' ? formQty : 1,
+      location: formLogStatus === 'cellar' ? $('f-location').value.trim() : (existing?.location || '')
     };
+    if (formLogStatus !== 'cellar') record.status = 'tasted';
 
     if (existing) {
       const idx = bottles.findIndex(x => x.id === existing.id);
@@ -6744,7 +6917,8 @@ window.parseWineLabelText = parseWineLabelText;
     }
 
     saveState();
-    showToast(existing ? 'Bottle updated!' : 'Added to My Wine Journey!');
+    showToast(existing ? 'Bottle updated!' : (record.status === 'cellar' ? 'Added to My Cellar!' : 'Added to My Wine Journey!'));
+    storyReturnView = record.status === 'cellar' ? 'cellar' : 'home';
     openStory(record.id);
   }
 
@@ -6828,6 +7002,9 @@ window.parseWineLabelText = parseWineLabelText;
 
   function openStory(id) {
     currentStoryId = id;
+    const sb = bottles.find(x => x.id === id);
+    if (sb && isCellar(sb)) storyReturnView = 'cellar';
+    else if (storyReturnView === 'cellar') storyReturnView = 'home';
     renderStory();
     showView('story');
   }
@@ -6886,7 +7063,9 @@ window.parseWineLabelText = parseWineLabelText;
         </div>
       </header>
 
+      ${isCellar(b) ? '<div style="padding:0 16px; background:linear-gradient(180deg,#2c0a16,#fbf7ef)"><button type="button" class="story-open-btn" id="btn-story-open-rate">🍾 Open &amp; Rate This Bottle</button></div>' : ''}
       <div class="page-body">
+        ${isCellar(b) ? '<div class="sample-bar" style="margin-bottom:12px"><span>🍾 In your cellar · ×' + qtyOf(b) + (b.location ? ' · 📍 ' + esc(b.location) : '') + '</span></div>' : ''}
         ${buildGrapeGuideHtml(grape, region)}
 
         <div class="section-card">
@@ -6911,7 +7090,9 @@ window.parseWineLabelText = parseWineLabelText;
       </div>
     `;
 
-    $('btn-story-back').onclick = () => showView('home');
+    $('btn-story-back').onclick = () => showView(isCellar(b) ? 'cellar' : storyReturnView);
+    const openBtn = $('btn-story-open-rate');
+    if (openBtn) openBtn.onclick = () => openRateSheet(b.id);
     $('btn-story-edit').onclick = () => openEditBottle(b.id);
     $('btn-story-share').onclick = () => {
       shareScope = 'single';
@@ -6998,7 +7179,7 @@ window.parseWineLabelText = parseWineLabelText;
 
     const tastedRegionIds = Array.from(byRegion.keys());
     const countries = new Set(tastedRegionIds.map(id => REGION_MAP.get(id).country));
-    const mappedBottlesCount = Array.from(byRegion.values()).reduce((sum, arr) => sum + arr.length, 0);
+    const mappedBottlesCount = Array.from(byRegion.values()).reduce((sum, arr) => sum + arr.reduce((q, b) => q + (isCellar(b) ? qtyOf(b) : 1), 0), 0);
 
     $('map-stat-countries').textContent = String(countries.size);
     $('map-stat-regions').textContent = String(tastedRegionIds.length);
@@ -7011,7 +7192,7 @@ window.parseWineLabelText = parseWineLabelText;
     const pinsLayer = $('map-pins-layer');
     let svgOut = '';
 
-    for (const r of WINE_DATA.regions) {
+    for (const r of allRegions()) {
       if (byRegion.has(r.id)) continue;
       const isSel = r.id === selectedRegionId;
       svgOut += `<g class="map-pin" data-region-pin="${esc(r.id)}">`;
@@ -7077,11 +7258,11 @@ window.parseWineLabelText = parseWineLabelText;
       selCard.innerHTML = `
         <div class="reg-head">
           <div>
-            <div class="sec-kicker">Selected Pin</div>
+            <div class="sec-kicker">Selected Pin${selRegion.custom ? ' · <span class="custom-tag">Custom region</span>' : ''}</div>
             <div class="sec-heading">${esc(selRegion.name)}, ${esc(selRegion.country)}</div>
             <div style="font-size:12.5px; color:var(--ink-soft); margin-top:2px">${esc(selRegion.famousFor)}</div>
           </div>
-          <div class="reg-count">${selBottles.length} ${selBottles.length === 1 ? 'bottle' : 'bottles'}</div>
+          <div class="reg-count">${selBottles.filter(x => !isCellar(x)).length} tasted${selBottles.some(isCellar) ? ' · 🍾 ' + selBottles.filter(isCellar).reduce((q, b) => q + qtyOf(b), 0) + ' in cellar' : ''}</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:8px">
           ${selBottles.map(renderBottleCardHtml).join('')}
@@ -7110,8 +7291,8 @@ window.parseWineLabelText = parseWineLabelText;
     }
 
     const listRegions = mapListFilter === 'tasted'
-      ? WINE_DATA.regions.filter(r => byRegion.has(r.id))
-      : WINE_DATA.regions;
+      ? allRegions().filter(r => byRegion.has(r.id))
+      : allRegions();
 
     const regListEl = $('map-region-list');
     if (listRegions.length === 0) {
@@ -7198,7 +7379,8 @@ window.parseWineLabelText = parseWineLabelText;
       ba: b.buyAgain ? 1 : 0, p: b.price || '', wh: b.where || '', u: b.upc || '', t: b.tags || [],
       br: b.bre ? [Number(b.bre.rating) || 0, b.bre.note || '', b.bre.updatedAt || ''] : [0, '', ''],
       bn: b.brandon ? [Number(b.brandon.rating) || 0, b.brandon.note || '', b.brandon.updatedAt || ''] : [0, '', ''],
-      ca: b.createdAt || '', ua: b.updatedAt || ''
+      ca: b.createdAt || '', ua: b.updatedAt || '',
+      st: b.status === 'cellar' ? 'c' : 't', q: b.status === 'cellar' ? qtyOf(b) : 1, lo: b.location || ''
     };
   }
 
@@ -7209,12 +7391,14 @@ window.parseWineLabelText = parseWineLabelText;
       buyAgain: !!o.ba, price: o.p || '', where: o.wh || '', upc: o.u || '', tags: Array.isArray(o.t) ? o.t : [],
       bre: { rating: Number(o.br?.[0]) || 0, note: o.br?.[1] || '', updatedAt: o.br?.[2] || '' },
       brandon: { rating: Number(o.bn?.[0]) || 0, note: o.bn?.[1] || '', updatedAt: o.bn?.[2] || '' },
-      createdAt: o.ca || new Date().toISOString(), updatedAt: o.ua || new Date().toISOString(), isSample: false
+      createdAt: o.ca || new Date().toISOString(), updatedAt: o.ua || new Date().toISOString(), isSample: false,
+      status: o.st === 'c' ? 'cellar' : 'tasted', qty: o.st === 'c' ? Math.max(1, parseInt(o.q, 10) || 1) : 1, location: o.lo || ''
     };
   }
 
   async function encodeSharePayload(list) {
-    const json = JSON.stringify({ v: 1, b: list.map(compactBottleForShare) });
+    const usedCustom = customRegions.filter(r => list.some(b => b.regionId === r.id));
+    const json = JSON.stringify({ v: 2, b: list.map(compactBottleForShare), cr: (shareScope === 'all' ? customRegions : usedCustom).map(r => ({ id: r.id, name: r.name, country: r.country, x: r.x, y: r.y, famousFor: r.famousFor || '', story: r.story || '' })) });
     const rawBytes = new TextEncoder().encode(json);
     if (typeof CompressionStream !== 'undefined') {
       try {
@@ -7251,7 +7435,7 @@ window.parseWineLabelText = parseWineLabelText;
     }
     const parsed = JSON.parse(new TextDecoder().decode(bytes));
     if (!parsed || !Array.isArray(parsed.b)) return null;
-    return parsed.b.map(expandSharedBottle);
+    return { bottles: parsed.b.map(expandSharedBottle), regions: Array.isArray(parsed.cr) ? parsed.cr : [] };
   }
 
   function matchExistingBottle(incoming) {
@@ -7333,6 +7517,16 @@ window.parseWineLabelText = parseWineLabelText;
         if (!existing.vintage && inc.vintage) existing.vintage = inc.vintage;
         if (!existing.price && inc.price) existing.price = inc.price;
         if (!existing.where && inc.where) existing.where = inc.where;
+        // The other phone opened this bottle: follow it from the cellar into the journal.
+        if (isCellar(existing) && !isCellar(inc) && String(inc.updatedAt || '') >= String(existing.updatedAt || '')) {
+          existing.status = 'tasted';
+          existing.qty = 1;
+          changed = true;
+        }
+        if (isCellar(inc) && isCellar(existing)) {
+          existing.qty = Math.max(qtyOf(existing), qtyOf(inc));
+          if (!existing.location && inc.location) existing.location = inc.location;
+        }
         if (changed) {
           existing.updatedAt = new Date().toISOString();
           updated++;
@@ -7418,17 +7612,22 @@ window.parseWineLabelText = parseWineLabelText;
     if (!hash.startsWith('#share=')) return;
     const token = hash.slice(7);
     try {
-      const incoming = await decodeSharePayload(token);
-      if (!incoming || incoming.length === 0) return;
+      const decoded = await decodeSharePayload(token);
+      if (!decoded) return;
+      const incoming = decoded.bottles;
+      const incomingRegions = decoded.regions || [];
+      if (incoming.length === 0 && incomingRegions.length === 0) return;
       pendingMerge = computeMergePreview(incoming);
+      pendingMerge.regions = incomingRegions;
+      pendingMerge.newRegions = incomingRegions.filter(r => !customRegions.some(c => c.id === r.id) && !allRegions().some(c => normKey(c.name) === normKey(r.name))).length;
       $('merge-title').textContent = pendingMerge.newCount + pendingMerge.updatedCount > 0
         ? 'Shared Wines Ready to Merge'
         : 'Everything Is Already Up to Date';
       $('merge-summary').textContent =
-        `${pendingMerge.newCount} new ${pendingMerge.newCount === 1 ? 'bottle' : 'bottles'} · ${pendingMerge.updatedCount} updated ${pendingMerge.updatedCount === 1 ? 'rating' : 'ratings'}. Both Bre’s and Brandon’s notes are kept side by side.`;
+        `${pendingMerge.newCount} new ${pendingMerge.newCount === 1 ? 'bottle' : 'bottles'} · ${pendingMerge.updatedCount} updated ${pendingMerge.updatedCount === 1 ? 'rating' : 'ratings'}${pendingMerge.newRegions ? ' · ' + pendingMerge.newRegions + ' custom ' + (pendingMerge.newRegions === 1 ? 'region' : 'regions') : ''}. Both Bre’s and Brandon’s notes are kept side by side.`;
       $('merge-preview-list').innerHTML = pendingMerge.items.map(it => {
         const b = it.bottle;
-        const tag = it.kind === 'new' ? 'New bottle' : it.kind === 'update' ? 'Updates rating/note' : 'Already in journal';
+        const tag = (it.kind === 'new' ? 'New bottle' : it.kind === 'update' ? 'Updates rating/note' : 'Already in journal') + (isCellar(b) ? ' · 🍾 Cellar ×' + qtyOf(b) : '');
         return `
           <div style="padding:9px 11px; border-radius:12px; background:#fff; border:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:8px">
             <div>
@@ -7462,7 +7661,8 @@ window.parseWineLabelText = parseWineLabelText;
       version: 1,
       exportedAt: new Date().toISOString(),
       bottles,
-      photos
+      photos,
+      customRegions
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -7485,8 +7685,12 @@ window.parseWineLabelText = parseWineLabelText;
         if (!confirm(`Replace your current journal with ${data.bottles.length} bottles from this backup?`)) return;
         bottles = data.bottles.map(b => ({ ...b, isSample: false }));
         saveState();
+        customRegions = [];
+        mergeCustomRegions(data.customRegions);
+        if (!Array.isArray(data.customRegions)) saveCustomRegions();
       } else {
         applyNonDestructiveMerge(data.bottles);
+        mergeCustomRegions(data.customRegions);
       }
       if (data.photos && typeof data.photos === 'object') {
         for (const [id, dataUrl] of Object.entries(data.photos)) {
@@ -7734,11 +7938,12 @@ window.parseWineLabelText = parseWineLabelText;
     $('btn-merge-confirm').onclick = () => {
       if (pendingMerge) {
         const { added, updated } = applyNonDestructiveMerge(pendingMerge.incomingList);
+        const regAdded = mergeCustomRegions(pendingMerge.regions || []);
         pendingMerge = null;
         $('modal-merge').classList.add('hidden');
         clearShareHash();
         showView('home');
-        showToast(`Merged! ${added} new, ${updated} updated.`);
+        showToast(`Merged! ${added} new, ${updated} updated` + (regAdded ? ', ' + regAdded + ' custom region' + (regAdded === 1 ? '' : 's') : '') + '.');
       }
     };
     $('btn-merge-dismiss').onclick = () => {
@@ -7763,6 +7968,94 @@ window.parseWineLabelText = parseWineLabelText;
       };
     });
 
+
+    // ---- Cellar ----
+    $('btn-cellar-add').onclick = goAddToCellar;
+    $('btn-cellar-empty-add').onclick = goAddToCellar;
+    $('cellar-filters').onclick = (e) => {
+      const p = e.target.closest('.pill');
+      if (!p) return;
+      cellarFilter = p.dataset.cfilter;
+      renderCellar();
+    };
+    $('cellar-search').oninput = (e) => { cellarSearch = e.target.value; renderCellar(); };
+    $('cellar-list').addEventListener('click', (e) => {
+      const q = e.target.closest('[data-cellar-qty]');
+      if (q) {
+        const b = bottles.find(x => x.id === q.dataset.id);
+        if (!b) return;
+        const next = qtyOf(b) + Number(q.dataset.cellarQty);
+        if (next < 1) { showToast('Use Open & Rate when you drink the last bottle.'); return; }
+        b.qty = next;
+        b.updatedAt = new Date().toISOString();
+        saveState();
+        renderCellar();
+        return;
+      }
+      const o = e.target.closest('[data-open-rate]');
+      if (o) openRateSheet(o.dataset.openRate);
+    });
+    $('log-status-seg').onclick = (e) => {
+      const b = e.target.closest('button[data-logstatus]');
+      if (b) setLogStatus(b.dataset.logstatus);
+    };
+    $('f-qty-stepper').onclick = (e) => {
+      const b = e.target.closest('button[data-qty]');
+      if (!b) return;
+      formQty = Math.max(1, formQty + Number(b.dataset.qty));
+      renderQty();
+    };
+
+    // ---- Open & Rate sheet ----
+    $('or-who-seg').onclick = (e) => {
+      const b = e.target.closest('button[data-taster]');
+      if (b) setOrTaster(b.dataset.taster);
+    };
+    ['bre', 'brandon'].forEach(person => {
+      $('or-glasses-' + person).onclick = (e) => {
+        const btn = e.target.closest('.glass-btn');
+        if (!btn) return;
+        const v = Number(btn.dataset.orval);
+        orCtx.ratings[person] = orCtx.ratings[person] === v ? 0 : v;
+        renderOrGlasses(person);
+      };
+    });
+    $('or-buy-again').onclick = () => {
+      orCtx.buyAgain = !orCtx.buyAgain;
+      $('or-buy-again').classList.toggle('on', orCtx.buyAgain);
+      $('or-buy-again').setAttribute('aria-pressed', String(orCtx.buyAgain));
+      $('or-buy-again-state').textContent = orCtx.buyAgain ? 'Yes — Buy Again!' : 'Off';
+    };
+    $('btn-open-rate-save').onclick = () => saveOpenRate();
+
+    // ---- Custom regions ----
+    $('btn-add-custom-region').onclick = openCustomRegionModal;
+    let regionPrev = '';
+    $('f-region').addEventListener('focus', () => { regionPrev = $('f-region').value; });
+    $('f-region').addEventListener('change', () => {
+      if ($('f-region').value === '__custom__') {
+        $('f-region').value = regionPrev && regionPrev !== '__custom__' ? regionPrev : '';
+        openCustomRegionModal();
+      } else {
+        regionPrev = $('f-region').value;
+      }
+    });
+    $('cr-country').addEventListener('input', onCountryChanged);
+    $('cr-country').addEventListener('change', onCountryChanged);
+    $('cr-mini-map').addEventListener('click', (e) => {
+      const svg = $('cr-mini-map').querySelector('svg');
+      if (!svg) return;
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const m = svg.getScreenCTM();
+      if (!m) return;
+      const loc = pt.matrixTransform(m.inverse());
+      crPin = { x: +Math.max(0, Math.min(360, loc.x)).toFixed(2), y: +Math.max(0, Math.min(190, loc.y)).toFixed(2) };
+      crPinManual = true;
+      renderMiniMap();
+    });
+    $('btn-save-custom-region').onclick = saveCustomRegion;
+    ['cr-name', 'cr-country'].forEach(id => $(id).addEventListener('input', () => { $('cr-error').textContent = ''; }));
     window.addEventListener('hashchange', checkIncomingShareHash);
 
     $('btn-reread-label').onclick = () => readLabelPhoto();
@@ -7905,6 +8198,311 @@ window.parseWineLabelText = parseWineLabelText;
     badge.textContent = has ? 'Active on this phone' : 'Using free built-in reader';
     badge.style.background = has ? '#fbf3df' : '';
     $('smart-key-input').placeholder = has ? 'A key is saved on this phone' : 'Paste your key here';
+  }
+
+
+  // ================= CELLAR + CUSTOM REGIONS =================
+  const CUSTOM_REGIONS_KEY = 'wj_custom_regions_v1';
+  let customRegions = [];
+  let formLogStatus = 'tasted';
+  let formQty = 1;
+  let cellarFilter = 'all';
+  let cellarSearch = '';
+  let storyReturnView = 'home';
+
+  function isCellar(b) { return !!b && b.status === 'cellar'; }
+  function tastedBottles() { return bottles.filter(b => !isCellar(b)); }
+  function cellarBottles() { return bottles.filter(b => isCellar(b)); }
+  function qtyOf(b) { const q = parseInt(b && b.qty, 10); return Number.isFinite(q) && q > 0 ? q : 1; }
+
+  function loadCustomRegions() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_REGIONS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      customRegions = Array.isArray(arr) ? arr.filter(r => r && r.id && r.name) : [];
+    } catch (_) { customRegions = []; }
+    syncCustomRegions();
+  }
+  function saveCustomRegions() {
+    try { localStorage.setItem(CUSTOM_REGIONS_KEY, JSON.stringify(customRegions)); } catch (_) {}
+  }
+  function syncCustomRegions() {
+    for (const [id, r] of Array.from(REGION_MAP.entries())) if (r && r.custom) REGION_MAP.delete(id);
+    for (const r of customRegions) REGION_MAP.set(r.id, { ...r, custom: true });
+  }
+  function allRegions() { return Array.from(REGION_MAP.values()); }
+
+  function fillRegionSelect(selected) {
+    const regSel = $('f-region');
+    const byCountry = new Map();
+    for (const r of WINE_DATA.regions) {
+      if (!byCountry.has(r.country)) byCountry.set(r.country, []);
+      byCountry.get(r.country).push(r);
+    }
+    let rHtml = '<option value="">Choose wine region…</option>';
+    if (customRegions.length) {
+      rHtml += '<optgroup label="★ My Custom Regions">';
+      for (const r of customRegions) rHtml += '<option value="' + esc(r.id) + '">' + esc(r.name) + ' (' + esc(r.country) + ')</option>';
+      rHtml += '</optgroup>';
+    }
+    for (const [country, list] of byCountry.entries()) {
+      rHtml += '<optgroup label="' + esc(country) + '">';
+      for (const r of list) rHtml += '<option value="' + esc(r.id) + '">' + esc(r.name) + ' (' + esc(r.country) + ')</option>';
+      rHtml += '</optgroup>';
+    }
+    rHtml += '<option value="__custom__">+ Add Custom Region…</option>';
+    regSel.innerHTML = rHtml;
+    if (selected && REGION_MAP.has(selected)) regSel.value = selected;
+  }
+
+  // ---------- Log status toggle ----------
+  function setLogStatus(st) {
+    formLogStatus = st === 'cellar' ? 'cellar' : 'tasted';
+    document.querySelectorAll('#log-status-seg button').forEach(b => b.classList.toggle('on', b.dataset.logstatus === formLogStatus));
+    $('cellar-fields').classList.toggle('hidden', formLogStatus !== 'cellar');
+    $('rating-card').classList.toggle('hidden', formLogStatus === 'cellar');
+    const editing = !!$('edit-bottle-id').value;
+    if (!editing) $('btn-save-bottle').textContent = formLogStatus === 'cellar' ? 'Add to My Cellar' : 'Save to My Wine Journey';
+  }
+  function renderQty() { $('f-qty-value').textContent = String(formQty); }
+
+  // ---------- Cellar screen ----------
+  function renderCellarCard(b) {
+    const q = qtyOf(b);
+    const meta = [b.winery, b.vintage, b.regionName].filter(Boolean).join(' · ');
+    return '<div class="cellar-card" data-cellar-id="' + esc(b.id) + '">' +
+      '<button type="button" class="cellar-main" data-open-story="' + esc(b.id) + '">' +
+        bottleThumbHtml(b) +
+        '<div class="binfo"><div>' +
+          '<div class="btop"><div class="bname">' + esc(b.name) + '</div><span class="cellar-pill">×' + q + '</span></div>' +
+          '<div class="bmeta">' + esc(meta || b.grapeName || 'In my cellar') + '</div>' +
+          (b.grapeName && meta ? '<div class="bmeta">' + esc(b.grapeName) + '</div>' : '') +
+        '</div>' +
+        (b.location ? '<div class="brow"><span class="loc-tag">📍 ' + esc(b.location) + '</span></div>' : '') +
+        '</div>' +
+      '</button>' +
+      '<div class="cellar-foot">' +
+        '<div class="qty-mini" aria-label="Bottles on hand">' +
+          '<button type="button" data-cellar-qty="-1" data-id="' + esc(b.id) + '" aria-label="One fewer">−</button>' +
+          '<span>×' + q + '</span>' +
+          '<button type="button" data-cellar-qty="1" data-id="' + esc(b.id) + '" aria-label="One more">+</button>' +
+        '</div>' +
+        '<button type="button" class="open-rate-btn" data-open-rate="' + esc(b.id) + '">Open &amp; Rate</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderCellar() {
+    const list = cellarBottles();
+    $('cellar-stat-bottles').textContent = String(list.reduce((s, b) => s + qtyOf(b), 0));
+    $('cellar-stat-wines').textContent = String(list.length);
+    $('cellar-stat-regions').textContent = String(new Set(list.map(b => b.regionId || b.regionName).filter(Boolean)).size);
+    document.querySelectorAll('#cellar-filters .pill').forEach(p => p.classList.toggle('on', p.dataset.cfilter === cellarFilter));
+    const q = normKey(cellarSearch);
+    const filtered = list.filter(b => {
+      if (['red', 'white', 'rose', 'sparkling'].includes(cellarFilter) && b.style !== cellarFilter) return false;
+      if (q) {
+        const hay = normKey([b.name, b.winery, b.grapeName, b.regionName, b.country, b.vintage, b.location].join(' '));
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    $('cellar-empty').classList.toggle('hidden', list.length !== 0);
+    if (list.length === 0) $('cellar-list').innerHTML = '';
+    else if (filtered.length === 0) $('cellar-list').innerHTML = '<div class="empty-card" style="padding:18px"><h3>No matching bottles</h3><p>Try a different filter or clear your search.</p></div>';
+    else $('cellar-list').innerHTML = filtered.map(renderCellarCard).join('');
+  }
+
+  function goAddToCellar() {
+    resetLogForm();
+    setLogStatus('cellar');
+    showView('log');
+  }
+
+  // ---------- Open & Rate ----------
+  let orCtx = { id: null, taster: 'bre', ratings: { bre: 0, brandon: 0 }, buyAgain: false };
+
+  function renderOrGlasses(person) {
+    const val = orCtx.ratings[person] || 0;
+    document.querySelectorAll('#or-glasses-' + person + ' .glass-btn').forEach(btn => {
+      const n = Number(btn.dataset.orval);
+      btn.className = 'glass-btn' + (n <= val ? ' lit ' + person : '');
+    });
+    $('or-lbl-' + person).textContent = RATING_LABELS[val] || 'Tap to rate';
+  }
+  function setOrTaster(t) {
+    orCtx.taster = t;
+    document.querySelectorAll('#or-who-seg button').forEach(btn => {
+      btn.className = btn.dataset.taster === t ? 'on ' + t : '';
+    });
+    $('or-rater-bre').classList.toggle('hidden', t === 'brandon');
+    $('or-rater-brandon').classList.toggle('hidden', t === 'bre');
+  }
+
+  function openRateSheet(id) {
+    const b = bottles.find(x => x.id === id);
+    if (!b) return;
+    orCtx = { id, taster: activeWho, ratings: { bre: 0, brandon: 0 }, buyAgain: false };
+    $('open-rate-title').textContent = b.name;
+    const q = qtyOf(b);
+    $('open-rate-note').textContent = q > 1
+      ? 'Opening 1 of ' + q + ' bottles. This one moves to My Wine Journey, and ' + (q - 1) + ' stay' + (q - 1 === 1 ? 's' : '') + ' in your cellar.'
+      : 'This is your last bottle — it moves from your cellar to My Wine Journey with your ratings.';
+    ['bre', 'brandon'].forEach(person => {
+      $('or-glasses-' + person).innerHTML = [1, 2, 3, 4, 5].map(n =>
+        '<button type="button" class="glass-btn" data-orperson="' + person + '" data-orval="' + n + '" aria-label="' + person + ' rate ' + n + ' out of 5"><svg><use href="#glass"/></svg></button>'
+      ).join('');
+      renderOrGlasses(person);
+    });
+    $('or-note-bre').value = '';
+    $('or-note-brandon').value = '';
+    setOrTaster(activeWho);
+    $('or-buy-again').classList.remove('on');
+    $('or-buy-again-state').textContent = 'Off';
+    $('modal-open-rate').classList.remove('hidden');
+  }
+
+  async function saveOpenRate() {
+    const b = bottles.find(x => x.id === orCtx.id);
+    if (!b) return;
+    const now = new Date().toISOString();
+    const bre = { rating: 0, note: '', updatedAt: '' };
+    const bran = { rating: 0, note: '', updatedAt: '' };
+    if (orCtx.taster === 'bre' || orCtx.taster === 'both') { bre.rating = orCtx.ratings.bre; bre.note = $('or-note-bre').value.trim(); bre.updatedAt = now; }
+    if (orCtx.taster === 'brandon' || orCtx.taster === 'both') { bran.rating = orCtx.ratings.brandon; bran.note = $('or-note-brandon').value.trim(); bran.updatedAt = now; }
+    const q = qtyOf(b);
+    let tastedId;
+    if (q > 1) {
+      b.qty = q - 1;
+      b.updatedAt = now;
+      const copy = { ...structuredClone(b), id: genId(), status: 'tasted', qty: 1, bre, brandon: bran, buyAgain: orCtx.buyAgain, createdAt: now, updatedAt: now, openedFrom: b.id };
+      delete copy.location;
+      bottles.unshift(copy);
+      const photo = photoCache.get(b.id);
+      if (photo) await savePhoto(copy.id, photo);
+      tastedId = copy.id;
+      showToast('Opened 1 — ' + b.qty + ' left in your cellar.');
+    } else {
+      b.status = 'tasted';
+      b.qty = 1;
+      b.bre = bre;
+      b.brandon = bran;
+      b.buyAgain = orCtx.buyAgain;
+      b.updatedAt = now;
+      tastedId = b.id;
+      showToast('Moved to My Wine Journey!');
+    }
+    saveState();
+    $('modal-open-rate').classList.add('hidden');
+    storyReturnView = 'home';
+    openStory(tastedId);
+  }
+
+  // ---------- Custom regions ----------
+  // Country centroids (lat, lon) projected into the world map SVG space (viewBox 0 0 360 190).
+  const COUNTRY_CENTROIDS = {
+    'USA': [39.5, -98.5], 'Canada': [50.0, -100.0], 'Mexico': [23.6, -102.5], 'Argentina': [-35.0, -65.0], 'Chile': [-35.7, -71.5],
+    'Uruguay': [-32.8, -56.0], 'Brazil': [-15.8, -47.9], 'Peru': [-9.2, -75.0], 'France': [46.6, 2.4], 'Italy': [42.8, 12.6],
+    'Spain': [40.3, -3.7], 'Portugal': [39.6, -8.0], 'Germany': [51.1, 10.4], 'Austria': [47.6, 14.1], 'Switzerland': [46.8, 8.2],
+    'Greece': [39.1, 22.9], 'Hungary': [47.2, 19.5], 'Croatia': [45.1, 15.2], 'Slovenia': [46.1, 14.8], 'Romania': [45.9, 24.9],
+    'Bulgaria': [42.7, 25.5], 'Georgia': [42.3, 43.4], 'Moldova': [47.4, 28.4], 'Turkey': [39.0, 35.2], 'Lebanon': [33.9, 35.9],
+    'Israel': [31.4, 35.0], 'South Africa': [-29.0, 24.0], 'Morocco': [31.8, -7.1], 'Australia': [-25.7, 134.5], 'New Zealand': [-41.8, 172.8],
+    'China': [35.0, 103.0], 'Japan': [36.5, 138.0], 'India': [21.0, 78.0], 'England': [52.3, -1.5], 'United Kingdom': [54.0, -2.5],
+    'Serbia': [44.0, 20.8], 'North Macedonia': [41.6, 21.7], 'Armenia': [40.1, 45.0], 'Cyprus': [35.1, 33.4], 'Ukraine': [48.4, 31.2]
+  };
+  function projLonLat(lat, lon) {
+    return { x: +(179.82 + lon * 0.9195).toFixed(2), y: +(108.21 - lat * 1.1494).toFixed(2) };
+  }
+  function countryPin(country) {
+    const key = Object.keys(COUNTRY_CENTROIDS).find(k => normKey(k) === normKey(country));
+    if (!key) return null;
+    const [lat, lon] = COUNTRY_CENTROIDS[key];
+    return projLonLat(lat, lon);
+  }
+
+  let crPin = null;
+  let crPinManual = false;
+
+  function renderMiniMap() {
+    const land = document.querySelector('#world-map-svg > g.land');
+    let pin = '';
+    if (crPin) {
+      pin = '<circle cx="' + crPin.x + '" cy="' + crPin.y + '" r="9" fill="#f3d38a" opacity=".28"/>' +
+        '<circle cx="' + crPin.x + '" cy="' + crPin.y + '" r="4.2" fill="#fff3d6" stroke="#5a1329" stroke-width="1.3"/>';
+    }
+    $('cr-mini-map').innerHTML = '<svg viewBox="0 0 360 190" class="world" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Tap to place the region pin">' +
+      (land ? land.outerHTML : '') + '<g id="cr-pin-layer">' + pin + '</g></svg>';
+    $('cr-pin-hint').textContent = crPin
+      ? 'Pin placed' + (crPinManual ? ' where you tapped' : ' near the middle of the country') + ' — tap anywhere on the map to fine-tune.'
+      : 'Pick a country to place a starting pin, then tap to adjust.';
+  }
+
+  function openCustomRegionModal() {
+    $('cr-name').value = '';
+    $('cr-country').value = '';
+    $('cr-desc').value = '';
+    $('cr-error').textContent = '';
+    $('cr-country-list').innerHTML = Object.keys(COUNTRY_CENTROIDS).map(c => '<option value="' + esc(c) + '"></option>').join('');
+    crPin = null;
+    crPinManual = false;
+    renderMiniMap();
+    $('modal-region').classList.remove('hidden');
+    setTimeout(() => $('cr-name').focus(), 50);
+  }
+
+  function onCountryChanged() {
+    if (crPinManual) return;
+    const p = countryPin($('cr-country').value);
+    crPin = p;
+    renderMiniMap();
+  }
+
+  function saveCustomRegion() {
+    const name = $('cr-name').value.trim();
+    const country = $('cr-country').value.trim();
+    if (!name) { $('cr-error').textContent = 'Please enter the region name.'; return; }
+    if (!country) { $('cr-error').textContent = 'Please enter the country.'; return; }
+    if (!crPin) crPin = countryPin(country) || { x: 180, y: 95 };
+    const dup = allRegions().find(r => normKey(r.name) === normKey(name) && normKey(r.country) === normKey(country));
+    let region = dup;
+    if (!dup) {
+      region = {
+        id: 'custom-' + normKey(name).replace(/ /g, '-') + '-' + Math.random().toString(36).slice(2, 6),
+        name, country,
+        x: crPin.x, y: crPin.y,
+        famousFor: $('cr-desc').value.trim() || ('Custom region in ' + country),
+        story: $('cr-desc').value.trim() ? ($('cr-desc').value.trim() + ' — a region you added to your wine map.') : ('A region you added to your wine map in ' + country + '.'),
+        expectSummary: 'Check the grape’s “What to Expect in the Glass” on each bottle from here.',
+        topGrapes: [],
+        custom: true
+      };
+      customRegions.push(region);
+      saveCustomRegions();
+      syncCustomRegions();
+    }
+    fillRegionSelect(region.id);
+    $('modal-region').classList.add('hidden');
+    showToast(dup ? 'That region is already on your list — selected it.' : 'Added ' + name + ' to your regions!');
+  }
+
+  function mergeCustomRegions(list) {
+    if (!Array.isArray(list)) return 0;
+    let added = 0;
+    for (const r of list) {
+      if (!r || !r.id || !r.name) continue;
+      const exists = customRegions.some(c => c.id === r.id) || REGION_MAP.has(r.id) ||
+        allRegions().some(c => normKey(c.name) === normKey(r.name) && normKey(c.country) === normKey(r.country || ''));
+      if (exists) continue;
+      customRegions.push({
+        id: String(r.id), name: String(r.name), country: String(r.country || ''),
+        x: Number(r.x) || 180, y: Number(r.y) || 95,
+        famousFor: r.famousFor || '', story: r.story || '', expectSummary: r.expectSummary || '', topGrapes: Array.isArray(r.topGrapes) ? r.topGrapes : [],
+        custom: true
+      });
+      added++;
+    }
+    if (added) { saveCustomRegions(); syncCustomRegions(); fillRegionSelect($('f-region').value); }
+    return added;
   }
 
   // ---------- Init ----------
