@@ -873,6 +873,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .custom-tag{font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8a6a2e}
 
 
+.suggest-region-btn{margin:2px auto 0; display:block}
+
 </style>
 </head>
 <body>
@@ -1116,6 +1118,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
               <button type="button" class="reread-btn hidden" id="btn-reread-label">↻ Re-read Label</button>
             </div>
             <div id="label-expect-note" class="read-expect hidden"></div>
+            <button type="button" class="reread-btn suggest-region-btn hidden" id="btn-suggest-region"></button>
             <button type="button" class="smart-link" id="link-smart-settings">Reading cursive labels? Add a free Gemini key in Settings</button>
             <div class="label-btns">
               <label class="cam-btn">
@@ -6138,79 +6141,209 @@ function wjStripFences(txt) {
   return s;
 }
 
-async function wjSmartRead(imageDataUrl, key) {
-  const b64 = String(imageDataUrl).split(',')[1] || '';
+// Models tried in order. As of Dec 2026, gemini-2.5-flash and gemini-2.0-flash return 404
+// ("no longer available"), so current fast Flash-Lite models come first and older names are kept last.
+const WJ_SMART_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash'];
+const WJ_SMART_TIMEOUT_MS = 30000;
+
+function wjSmartPrompt() {
   const grapeNames = WINE_DATA.grapes.map(g => g.name).join('; ');
   const regionNames = WINE_DATA.regions.map(r => r.name + ' (' + r.country + ')').join('; ');
-  const prompt = 'Read this wine bottle label. Reply with ONLY a JSON object with exactly these keys: ' +
-    '{"name": "", "winery": "", "vintage": "", "grape": "", "region": "", "style": "red|white|rose|sparkling", "expect": ""}. ' +
-    '"name" is the wine name as a shopper would say it (winery + grape or cuvée). "vintage" is a 4-digit year or "" if non-vintage. ' +
-    'For "grape", use one of these names when it fits: ' + grapeNames + '. ' +
-    'For "region", use one of these names when it fits: ' + regionNames + '. ' +
-    '"expect" is one short sentence on what to expect in the glass. Use "" for anything you cannot read.';
-  const body = {
-    contents: [{ parts: [
-      { text: prompt },
-      { inline_data: { mime_type: 'image/jpeg', data: b64 } }
-    ] }],
-    generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+  return 'You are reading a photo of a wine bottle label. Reply with ONLY a JSON object with exactly these keys: ' +
+    '{"name": "", "winery": "", "vintage": "", "grape": "", "region": "", "country": "", "style": "", "expect": ""}.\n' +
+    '- "name": the wine name as a shopper would say it (winery + grape or cuvée), e.g. "Caymus Cabernet Sauvignon", "Whispering Angel Rosé".\n' +
+    '- "winery": the producer.\n' +
+    '- "vintage": the 4-digit year on the label, "NV" if the wine is non-vintage (e.g. most Champagne), or "" if you cannot tell.\n' +
+    '- "grape": the main grape or wine type. Many famous bottles do not print the grape on the front label; use your wine knowledge to identify it ' +
+    '(e.g. Caymus = Cabernet Sauvignon, Whispering Angel = Provence Rosé, Veuve Clicquot = Champagne, Opus One = Red Blend, Kim Crawford = Sauvignon Blanc). ' +
+    'Prefer one of these names: ' + grapeNames + '.\n' +
+    '- "region": the wine region or appellation. Use one of these names when it fits: ' + regionNames + '. ' +
+    'If the real region is not in that list, still return the true region name (e.g. "Hermann", "Lodi", "Santorini").\n' +
+    '- "country": the country of origin.\n' +
+    '- "style": one of red, white, rose, sparkling, dessert.\n' +
+    '- "expect": one short, friendly sentence on what to expect in the glass.\n' +
+    'Use "" for anything you cannot read or infer. Never write "null".';
+}
+
+function wjSmartBody(imageDataUrl, withThinking) {
+  const b64 = String(imageDataUrl).split(',')[1] || '';
+  const mime = (String(imageDataUrl).match(/^data:([^;,]+)/) || [])[1] || 'image/jpeg';
+  const gen = {
+    temperature: 0.1,
+    responseMimeType: 'application/json',
+    maxOutputTokens: 1024
   };
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-  let lastErr = null;
-  for (const m of models) {
-    let resp;
-    try {
-      resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + encodeURIComponent(key), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-    } catch (e) { lastErr = new Error('network'); continue; }
-    if (resp.status === 404 || resp.status === 400) {
-      // 400 can also mean a bad key; check the message before trying the next model.
-      let msg = '';
-      try { const j = await resp.clone().json(); msg = (j.error && j.error.message) || ''; } catch (_) {}
-      if (resp.status === 400 && /api key|API_KEY/i.test(msg)) throw new Error('bad-key');
-      lastErr = new Error('unsupported');
-      continue;
-    }
-    if (resp.status === 401 || resp.status === 403) throw new Error('bad-key');
-    if (resp.status === 429) throw new Error('quota');
-    if (!resp.ok) { lastErr = new Error('http-' + resp.status); continue; }
-    const data = await resp.json();
-    const txt = (((data.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
+  // Keep "thinking" minimal so it can't eat the output budget or slow the read down.
+  if (withThinking) gen.thinkingConfig = { thinkingLevel: 'minimal' };
+  return { contents: [{ parts: [{ text: wjSmartPrompt() }, { inline_data: { mime_type: mime, data: b64 } }] }], generationConfig: gen };
+}
+
+async function wjFetchSmart(model, key, body) {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), WJ_SMART_TIMEOUT_MS) : null;
+  try {
+    return await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify(body),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+  } catch (e) {
+    const err = new Error(e && e.name === 'AbortError' ? 'timeout' : 'network');
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function wjErrMsg(resp) {
+  try { const j = await resp.clone().json(); return (j.error && j.error.message) || ''; } catch (_) { return ''; }
+}
+
+// Pull the JSON answer out of a response, skipping any "thought" parts.
+function wjParseSmartResponse(data) {
+  const cand = (data.candidates || [])[0] || {};
+  const parts = ((cand.content || {}).parts) || [];
+  const txt = parts.filter(p => p && p.thought !== true && typeof p.text === 'string').map(p => p.text).join('');
+  if (!txt.trim()) {
+    const e = new Error(cand.finishReason === 'MAX_TOKENS' ? 'truncated' : 'empty');
+    throw e;
+  }
+  try {
     const parsed = JSON.parse(wjStripFences(txt));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('bad');
     return parsed;
+  } catch (_) {
+    throw new Error(cand.finishReason === 'MAX_TOKENS' ? 'truncated' : 'bad-json');
+  }
+}
+
+const wjSleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function wjSmartRead(imageDataUrl, key) {
+  let lastErr = null;
+  for (const model of WJ_SMART_MODELS) {
+    let withThinking = true;
+    let attempt = 0;
+    while (attempt < 2) {
+      attempt++;
+      let resp;
+      try {
+        resp = await wjFetchSmart(model, key, wjSmartBody(imageDataUrl, withThinking));
+      } catch (e) {
+        lastErr = e;
+        if (e.message === 'timeout') break; // slow model: try the next one instead of waiting again
+        if (attempt < 2) { await wjSleep(700); continue; }
+        break;
+      }
+      if (resp.status === 401 || resp.status === 403) throw new Error('bad-key');
+      if (resp.status === 400) {
+        const msg = await wjErrMsg(resp);
+        if (/api key|API_KEY/i.test(msg)) throw new Error('bad-key');
+        if (withThinking) { withThinking = false; attempt--; continue; } // retry this model without thinkingConfig
+        lastErr = new Error('unsupported');
+        break;
+      }
+      if (resp.status === 404) { lastErr = new Error('unsupported'); break; } // model retired -> next model
+      if (resp.status === 429) { lastErr = new Error('quota'); break; }
+      if (resp.status >= 500) {
+        lastErr = new Error('busy');
+        if (attempt < 2) { await wjSleep(900); continue; }
+        break;
+      }
+      if (!resp.ok) { lastErr = new Error('http-' + resp.status); break; }
+      let data;
+      try { data = await resp.json(); } catch (_) { lastErr = new Error('bad-json'); break; }
+      try {
+        const parsed = wjParseSmartResponse(data);
+        parsed._model = model;
+        return parsed;
+      } catch (e) {
+        lastErr = e;
+        if (attempt < 2) continue; // one more try on an empty/garbled answer
+        break;
+      }
+    }
   }
   throw lastErr || new Error('failed');
 }
 
+function wjCleanVal(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^(null|none|n\/a|unknown|undefined|not specified)$/i.test(s) ? '' : s;
+}
+
 function wjSmartResultToFields(obj) {
   const o = obj || {};
-  const out = { name: '', winery: '', vintage: '', grapeId: '', grapeName: '', regionId: '', regionName: '', country: '', style: '', expect: '' };
-  out.name = String(o.name || '').trim();
-  out.winery = String(o.winery || '').trim();
-  const vy = String(o.vintage || '').match(/\b(19[5-9]\d|20[0-2]\d)\b/);
-  out.vintage = vy ? vy[1] : (/^nv$/i.test(String(o.vintage || '').trim()) ? 'NV' : '');
-  const g = wjFuzzyGrape(o.grape) || wjFuzzyGrape(o.name);
+  const out = { name: '', winery: '', vintage: '', grapeId: '', grapeName: '', regionId: '', regionName: '', country: '', style: '', expect: '', rawRegion: '', rawCountry: '', rawGrape: '' };
+  out.name = wjCleanVal(o.name);
+  out.winery = wjCleanVal(o.winery);
+  const vint = wjCleanVal(o.vintage);
+  const vy = vint.match(/\b(19[5-9]\d|20[0-2]\d)\b/);
+  out.vintage = vy ? vy[1] : (/^nv$/i.test(vint) ? 'NV' : '');
+  const grape = wjCleanVal(o.grape);
+  out.rawGrape = grape;
+  const g = wjFuzzyGrape(grape) || wjFuzzyGrape(out.name);
   if (g) { out.grapeId = g.id; out.grapeName = g.name; out.style = g.style; }
-  const r = wjFuzzyRegion(o.region);
+  // Region may come back as "Provence (France)"; split off the country.
+  let region = wjCleanVal(o.region);
+  let country = wjCleanVal(o.country);
+  const m = region.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (m) { region = m[1].trim(); if (!country) country = m[2].trim(); }
+  out.rawRegion = region;
+  out.rawCountry = country;
+  const r = wjFuzzyRegion(region);
   if (r) { out.regionId = r.id; out.regionName = r.name; out.country = r.country; }
-  const st = String(o.style || '').toLowerCase().replace('rosé', 'rose');
-  if (!out.style && ['red', 'white', 'rose', 'sparkling', 'dessert'].includes(st)) out.style = st;
-  out.expect = String(o.expect || '').trim();
+  const st = wjCleanVal(o.style).toLowerCase().replace('rosé', 'rose');
+  if (!out.style && st) {
+    if (/sparkling|champagne|prosecco|cava|cremant|brut|bubbl/.test(st)) out.style = 'sparkling';
+    else if (/rose/.test(st)) out.style = 'rose';
+    else if (/dessert|sweet|port|ice/.test(st)) out.style = 'dessert';
+    else if (/white/.test(st)) out.style = 'white';
+    else if (/red/.test(st)) out.style = 'red';
+  }
+  // A rosé whose grape came back as a red grape (e.g. "Grenache, Cinsault") should land on a rosé type.
+  if (out.style === 'rose' && (!g || ['red', '', undefined].includes(g.style) || !/rose/.test(g.id))) {
+    const rid = out.regionId === 'provence' || /provence/i.test(region) ? 'provence-rose' : 'dry-rose';
+    const rg = WINE_DATA.grapes.find(x => x.id === rid);
+    if (rg && (!g || g.style !== 'rose')) { out.grapeId = rg.id; out.grapeName = rg.name; }
+  }
+  out.expect = wjCleanVal(o.expect);
   return out;
 }
 
 async function wjTestGeminiKey(key) {
-  const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key));
-  if (resp.ok) return { ok: true };
-  if (resp.status === 400 || resp.status === 401 || resp.status === 403) return { ok: false, reason: 'That key was not accepted. Double-check you copied the whole key.' };
-  if (resp.status === 429) return { ok: false, reason: 'The key works but has hit its free limit for now. Try again later.' };
-  return { ok: false, reason: 'Could not reach the smart reader (status ' + resp.status + ').' };
+  let lastStatus = 0;
+  let sawBusy = false;
+  for (const model of WJ_SMART_MODELS) {
+    let withThinking = true;
+    for (let tries = 0; tries < 2; tries++) {
+      const body = { contents: [{ parts: [{ text: 'Reply with exactly: {"ok": true}' }] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 64 } };
+      if (withThinking) body.generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
+      let resp;
+      try { resp = await wjFetchSmart(model, key, body); }
+      catch (e) { return { ok: false, reason: e.message === 'timeout' ? 'The smart reader took too long to answer. Check your connection and try again.' : 'Could not reach the smart reader. Check your internet connection and try again.' }; }
+      lastStatus = resp.status;
+      if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'That key was not accepted. Double-check you copied the whole key.' };
+      if (resp.status === 400) {
+        const msg = await wjErrMsg(resp);
+        if (/api key|API_KEY/i.test(msg)) return { ok: false, reason: 'That key was not accepted. Double-check you copied the whole key.' };
+        if (withThinking) { withThinking = false; tries--; continue; }
+        break;
+      }
+      if (resp.status === 404) break; // model not available, try next
+      if (resp.status === 429) return { ok: false, reason: 'The key works but has hit its limit for now. Try again later.' };
+      if (resp.status >= 500) { sawBusy = true; break; }
+      if (resp.ok) return { ok: true, model };
+    }
+  }
+  if (sawBusy) return { ok: false, reason: 'The smart reader is very busy right now. Your key may be fine — try again in a minute.' };
+  return { ok: false, reason: 'Could not reach the smart reader (status ' + lastStatus + ').' };
 }
 
 window.parseWineLabelText = parseWineLabelText;
+window.wjParseSmartResponse = wjParseSmartResponse;
+window.WJ_SMART_MODELS = WJ_SMART_MODELS;
 
 </script>
 <script>
@@ -6385,29 +6518,174 @@ window.parseWineLabelText = parseWineLabelText;
     });
   }
 
-  function resizeImageFile(file, maxDim = 500, quality = 0.78) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Could not read image'));
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error('Invalid image'));
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
-            else { w = Math.round(w * maxDim / h); h = maxDim; }
+  // Decode a photo safely: large Android camera shots (12–50 MP) are downscaled while decoding
+  // (createImageBitmap resize) so the full-size bitmap never sits in memory, and EXIF rotation is respected.
+  function readJpegOrientationAndSize(buf) {
+    const v = new DataView(buf);
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null;
+    let off = 2, orientation = 1, size = null;
+    while (off + 4 <= v.byteLength) {
+      if (v.getUint8(off) !== 0xFF) { off++; continue; }
+      const marker = v.getUint8(off + 1);
+      if (marker === 0xD8 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) { off += 2; continue; }
+      if (marker === 0xDA || marker === 0xD9) break;
+      const len = v.getUint16(off + 2);
+      if (marker === 0xE1 && off + 10 <= v.byteLength && v.getUint32(off + 4) === 0x45786966) {
+        const tiff = off + 10;
+        try {
+          const le = v.getUint16(tiff) === 0x4949;
+          const ifd = tiff + v.getUint32(tiff + 4, le);
+          const n = v.getUint16(ifd, le);
+          for (let i = 0; i < n; i++) {
+            const e = ifd + 2 + i * 12;
+            if (v.getUint16(e, le) === 0x0112) { orientation = v.getUint16(e + 8, le) || 1; break; }
           }
-          const canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
+        } catch (_) {}
+      }
+      if ((marker >= 0xC0 && marker <= 0xC3) || (marker >= 0xC5 && marker <= 0xC7) || (marker >= 0xC9 && marker <= 0xCB) || (marker >= 0xCD && marker <= 0xCF)) {
+        size = { h: v.getUint16(off + 5), w: v.getUint16(off + 7) };
+        break;
+      }
+      off += 2 + len;
+    }
+    return size ? { ...size, orientation } : null;
+  }
+
+  async function decodePhoto(file, maxDim) {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const head = await file.slice(0, 256 * 1024).arrayBuffer();
+        const info = readJpegOrientationAndSize(head);
+        if (info) {
+          const long = Math.max(info.w, info.h);
+          const scale = Math.min(1, maxDim / long);
+          const opts = { imageOrientation: 'from-image', resizeQuality: 'high' };
+          if (scale < 1) {
+            opts.resizeWidth = Math.max(1, Math.round(info.w * scale));
+            opts.resizeHeight = Math.max(1, Math.round(info.h * scale));
+          }
+          let bmp;
+          try { bmp = await createImageBitmap(file, opts); }
+          catch (_) { bmp = await createImageBitmap(file, { resizeWidth: opts.resizeWidth, resizeHeight: opts.resizeHeight }); }
+          // Some browsers ignore imageOrientation; if the bitmap still has the stored (unrotated)
+          // shape while EXIF says it should be turned, rotate it ourselves.
+          let manualRotate = 0;
+          if (info.orientation >= 5 && info.orientation <= 8 && info.w !== info.h && (bmp.width >= bmp.height) === (info.w >= info.h)) {
+            manualRotate = info.orientation;
+          } else if ((info.orientation === 3) ) {
+            manualRotate = 0; // 180 keeps the same shape; from-image is honoured by current Chrome
+          }
+          return { src: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close(), manualRotate };
+        }
+        if (!info) {
+          const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+          return { src: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close() };
+        }
+      } catch (_) { /* fall back to <img> */ }
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        const t = setTimeout(() => reject(new Error('Image load timed out')), 20000);
+        im.onload = () => { clearTimeout(t); resolve(im); };
+        im.onerror = () => { clearTimeout(t); reject(new Error('Invalid image')); };
+        im.src = url;
+      });
+      return { src: img, w: img.naturalWidth, h: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw e;
+    }
+  }
+
+  function drawScaled(decoded, maxDim, quality) {
+    let w = decoded.w, h = decoded.h;
+    if (!w || !h) throw new Error('Invalid image');
+    if (w > maxDim || h > maxDim) {
+      if (w >= h) { h = Math.max(1, Math.round(h * maxDim / w)); w = maxDim; }
+      else { w = Math.max(1, Math.round(w * maxDim / h)); h = maxDim; }
+    }
+    const turn = decoded.manualRotate >= 5 && decoded.manualRotate <= 8;
+    const canvas = document.createElement('canvas');
+    canvas.width = turn ? h : w; canvas.height = turn ? w : h;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (decoded.manualRotate === 6) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
+    else if (decoded.manualRotate === 8) { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); }
+    else if (decoded.manualRotate === 5) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); ctx.translate(w, 0); ctx.scale(-1, 1); }
+    else if (decoded.manualRotate === 7) { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); ctx.translate(w, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(decoded.src, 0, 0, w, h);
+    const out = canvas.toDataURL('image/jpeg', quality);
+    canvas.width = 0; canvas.height = 0;
+    return out;
+  }
+
+  // Returns { thumb (~500px for storage), read (~1400px for the label reader) } from one decode.
+  async function preparePhoto(file) {
+    const READ_DIM = 1400;
+    const decoded = await decodePhoto(file, READ_DIM);
+    try {
+      const read = drawScaled(decoded, READ_DIM, 0.86);
+      const thumb = drawScaled(decoded, 500, 0.78);
+      return { thumb, read };
+    } finally {
+      decoded.close();
+    }
+  }
+
+  async function resizeImageFile(file, maxDim = 500, quality = 0.78) {
+    const decoded = await decodePhoto(file, Math.max(maxDim, 500));
+    try { return drawScaled(decoded, maxDim, quality); }
+    finally { decoded.close(); }
+  }
+
+
+  // ---------- Unsaved log draft ----------
+  // On Android, Chrome can reload the page while the camera app is open. Keep the in-progress
+  // log form (including the label photo) in sessionStorage so nothing typed is lost.
+  const DRAFT_KEY = 'wj_log_draft_v1';
+  const DRAFT_FIELDS = ['f-name', 'f-winery', 'f-grape', 'f-region', 'f-vintage', 'f-price', 'f-where', 'f-location', 'f-note-bre', 'f-note-brandon', 'edit-bottle-id'];
+  function saveLogDraft() {
+    try {
+      if (currentView !== 'log' && currentView !== 'story') { /* still keep if form has content */ }
+      const vals = {};
+      DRAFT_FIELDS.forEach(id => { if ($(id)) vals[id] = $(id).value; });
+      const hasText = DRAFT_FIELDS.some(id => id !== 'edit-bottle-id' && vals[id]);
+      if (!hasText && !formPhotoDataUrl) { sessionStorage.removeItem(DRAFT_KEY); return; }
+      const mode = $('pane-label') && !$('pane-label').classList.contains('hidden') ? 'label' : 'barcode';
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
+        t: Date.now(), vals, mode, view: currentView, status: formLogStatus, qty: formQty,
+        photo: formPhotoDataUrl, read: formReadImage, autoFilled
+      }));
+    } catch (_) {}
+  }
+  function clearLogDraft() { try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) {} }
+  function restoreLogDraft() {
+    let d = null;
+    try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); } catch (_) {}
+    if (!d || !d.vals || Date.now() - (d.t || 0) > 30 * 60 * 1000) { clearLogDraft(); return; }
+    resetLogForm();
+    DRAFT_FIELDS.forEach(id => { if ($(id) && d.vals[id] != null) $(id).value = d.vals[id]; });
+    if (d.vals['edit-bottle-id']) {
+      $('log-kicker').textContent = 'Edit Bottle';
+      $('btn-log-cancel-edit').classList.remove('hidden');
+    }
+    setLogStatus(d.status === 'cellar' ? 'cellar' : 'tasted');
+    formQty = Math.max(1, parseInt(d.qty, 10) || 1);
+    renderQty();
+    setFormMode(d.mode === 'label' ? 'label' : 'barcode');
+    formPhotoDataUrl = d.photo || null;
+    formReadImage = d.read || d.photo || null;
+    autoFilled = d.autoFilled || {};
+    renderLabelPreview();
+    if (formPhotoDataUrl) $('btn-reread-label').classList.remove('hidden');
+    updateGrapeUnlockBadge();
+    showView('log');
+    showToast('Welcome back — your unsaved bottle was restored.');
   }
 
   // ---------- Rendering Helpers ----------
@@ -6640,6 +6918,7 @@ window.parseWineLabelText = parseWineLabelText;
   }
 
   function resetLogForm(opts = {}) {
+    clearLogDraft();
     $('edit-bottle-id').value = '';
     $('log-kicker').textContent = 'Quick Log';
     $('log-heading').innerHTML = 'Log a <span>Bottle</span>';
@@ -6918,6 +7197,7 @@ window.parseWineLabelText = parseWineLabelText;
 
     saveState();
     showToast(existing ? 'Bottle updated!' : (record.status === 'cellar' ? 'Added to My Cellar!' : 'Added to My Wine Journey!'));
+    clearLogDraft();
     storyReturnView = record.status === 'cellar' ? 'cellar' : 'home';
     openStory(record.id);
   }
@@ -7779,18 +8059,25 @@ window.parseWineLabelText = parseWineLabelText;
     $('btn-log-cancel-edit').onclick = () => showView(currentStoryId ? 'story' : 'home');
 
     const handlePhotoPick = async (e) => {
-      const file = e.target.files?.[0];
+      const input = e.target;
+      const file = input.files && input.files[0];
+      input.value = ''; // reset right away so picking/retaking the same photo fires change again
       if (!file) return;
+      const pick = ++photoPickSeq;
+      setReadStatus('Preparing photo…', 'busy');
       try {
-        formPhotoDataUrl = await resizeImageFile(file, 500, 0.78);
-        try { formReadImage = await resizeImageFile(file, 1280, 0.85); } catch (_) { formReadImage = formPhotoDataUrl; }
+        const prepped = await preparePhoto(file);
+        if (pick !== photoPickSeq) return; // a newer photo was chosen meanwhile
+        formPhotoDataUrl = prepped.thumb;
+        formReadImage = prepped.read || prepped.thumb;
         formPhotoRemoved = false;
         renderLabelPreview();
         readLabelPhoto();
       } catch (_) {
-        showToast('Could not read that photo.');
+        if (pick !== photoPickSeq) return;
+        setReadStatus('', '');
+        showToast('Could not open that photo. Try taking it again, or choose a JPEG/PNG.');
       }
-      e.target.value = '';
     };
     $('input-photo-cam').onchange = handlePhotoPick;
     $('input-photo-lib').onchange = handlePhotoPick;
@@ -8059,6 +8346,15 @@ window.parseWineLabelText = parseWineLabelText;
     window.addEventListener('hashchange', checkIncomingShareHash);
 
     $('btn-reread-label').onclick = () => readLabelPhoto();
+    $('btn-suggest-region').onclick = () => {
+      if (!suggestedRegion) return;
+      openCustomRegionModal();
+      $('cr-name').value = suggestedRegion.name;
+      if (suggestedRegion.country) {
+        $('cr-country').value = suggestedRegion.country;
+        onCountryChanged();
+      }
+    };
     $('link-smart-settings').onclick = () => {
       showView('share');
       const card = $('smart-reader-card');
@@ -8101,6 +8397,7 @@ window.parseWineLabelText = parseWineLabelText;
   // ---------- Label reading (Snap Label) ----------
   let formReadImage = null;      // higher-resolution copy used only for reading the label
   let labelReadSeq = 0;
+  let photoPickSeq = 0;
   let autoFilled = {};           // field -> value last auto-filled, so a re-read can replace it
 
   function setReadStatus(text, kind) {
@@ -8127,13 +8424,42 @@ window.parseWineLabelText = parseWineLabelText;
       const grapeStyle = GRAPE_MAP.get($('f-grape').value)?.style;
       if (!grapeStyle || grapeStyle === f.style) setFormStyle(f.style);
     }
-    if (f.regionId && REGION_MAP.has(f.regionId) && (!$('f-region').value || autoFilled.region)) {
-      $('f-region').value = f.regionId; autoFilled.region = f.regionId; filled.push('region');
+    let regionId = f.regionId;
+    if (!regionId && f.rawRegion) {
+      // Maybe it's one of the custom regions already saved on this phone.
+      const hit = allRegions().find(r => normKey(r.name) === normKey(f.rawRegion));
+      if (hit) { regionId = hit.id; f.regionId = hit.id; }
     }
+    if (regionId && REGION_MAP.has(regionId) && (!$('f-region').value || autoFilled.region)) {
+      $('f-region').value = regionId; autoFilled.region = regionId; filled.push('region');
+    }
+    showRegionSuggestion((!regionId && f.rawRegion && (!$('f-region').value || autoFilled.region)) ? f : null);
     const note = $('label-expect-note');
     if (f.expect) { note.textContent = 'What to expect: ' + f.expect; note.classList.remove('hidden'); }
     else note.classList.add('hidden');
     return filled;
+  }
+
+  let suggestedRegion = null;
+  function showRegionSuggestion(f) {
+    const btn = $('btn-suggest-region');
+    if (!btn) return;
+    if (!f) { suggestedRegion = null; btn.classList.add('hidden'); return; }
+    suggestedRegion = { name: f.rawRegion, country: f.rawCountry || '' };
+    btn.textContent = '+ Add “' + f.rawRegion + (f.rawCountry ? ', ' + f.rawCountry : '') + '” as Custom Region';
+    btn.classList.remove('hidden');
+  }
+
+  function smartFailReason(e) {
+    const m = e && e.message;
+    if (m === 'bad-key') return 'your key wasn’t accepted — check it in Settings';
+    if (m === 'quota') return 'the key’s usage limit was reached — try again later';
+    if (m === 'timeout') return 'it took too long to answer';
+    if (m === 'busy') return 'the service is busy right now — tap ↻ Re-read Label in a moment';
+    if (m === 'network') return 'no connection to the service — check your internet';
+    if (m === 'truncated' || m === 'bad-json' || m === 'empty') return 'its answer came back incomplete';
+    if (m === 'unsupported') return 'the service didn’t accept the request';
+    return 'it couldn’t connect';
   }
 
   async function readLabelPhoto() {
@@ -8158,8 +8484,7 @@ window.parseWineLabelText = parseWineLabelText;
         smartNote = 'Smart Label Reader couldn’t make out this label — tried the free built-in reader. ';
       } catch (e) {
         if (seq !== labelReadSeq) return;
-        const why = e && e.message === 'bad-key' ? 'your key wasn’t accepted' : e && e.message === 'quota' ? 'the free limit was reached' : 'it couldn’t connect';
-        smartNote = 'Smart Label Reader unavailable (' + why + ') — used the free built-in reader. ';
+        smartNote = 'Smart Label Reader unavailable (' + smartFailReason(e) + ') — used the free built-in reader. ';
       }
     }
 
@@ -8188,6 +8513,7 @@ window.parseWineLabelText = parseWineLabelText;
     formReadImage = null;
     autoFilled = {};
     setReadStatus('', '');
+    showRegionSuggestion(null);
     $('btn-reread-label').classList.add('hidden');
     $('label-expect-note').classList.add('hidden');
   }
@@ -8513,6 +8839,9 @@ window.parseWineLabelText = parseWineLabelText;
     await loadAllPhotos();
     renderHome();
     await checkIncomingShareHash();
+    if (!location.hash.startsWith('#share=')) restoreLogDraft();
+    window.addEventListener('pagehide', saveLogDraft);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveLogDraft(); });
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
