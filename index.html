@@ -1112,6 +1112,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
               <img id="label-preview-img" alt="Bottle label preview">
               <button type="button" class="label-remove" id="btn-remove-photo" aria-label="Remove photo">×</button>
             </div>
+            <div class="rotate-row" id="preview-rotate-row">
+              <button type="button" class="rotate-btn" id="btn-preview-rotate-left">↺ Rotate Left</button>
+              <button type="button" class="rotate-btn" id="btn-preview-rotate-right">↻ Rotate Right</button>
+            </div>
             <p id="label-empty-hint" style="font-size:13px; color:#e5d2c4">Snap a photo of the front label so you remember the bottle at a glance — saved right on your phone.</p>
             <div class="label-read-row">
               <div id="label-read-status" class="read-pill hidden" role="status" aria-live="polite"></div>
@@ -6552,35 +6556,32 @@ window.WJ_SMART_MODELS = WJ_SMART_MODELS;
   }
 
   async function decodePhoto(file, maxDim) {
+    // Chrome already applies EXIF orientation itself (createImageBitmap and <img>). When BOTH
+    // resizeWidth and resizeHeight are given, though, Chrome 156 fits the *stored* (unrotated)
+    // shape: an EXIF-6 portrait photo comes back as a sideways-shaped landscape bitmap, and our old
+    // "fix-up" rotation then turned the already-upright pixels 90° clockwise. So never pass both
+    // resize dimensions and never rotate manually: give only resizeWidth, measured on the
+    // orientation-corrected width, which Chrome scales proportionally and keeps upright.
     if (typeof createImageBitmap === 'function') {
       try {
-        const head = await file.slice(0, 256 * 1024).arrayBuffer();
-        const info = readJpegOrientationAndSize(head);
-        if (info) {
-          const long = Math.max(info.w, info.h);
-          const scale = Math.min(1, maxDim / long);
-          const opts = { imageOrientation: 'from-image', resizeQuality: 'high' };
-          if (scale < 1) {
-            opts.resizeWidth = Math.max(1, Math.round(info.w * scale));
-            opts.resizeHeight = Math.max(1, Math.round(info.h * scale));
+        let opts = { imageOrientation: 'from-image', resizeQuality: 'high' };
+        try {
+          const head = await file.slice(0, 256 * 1024).arrayBuffer();
+          const info = readJpegOrientationAndSize(head);
+          if (info) {
+            const swap = info.orientation >= 5 && info.orientation <= 8;
+            const dispW = swap ? info.h : info.w;
+            const dispH = swap ? info.w : info.h;
+            const scale = Math.min(1, maxDim / Math.max(dispW, dispH));
+            if (scale < 1) opts.resizeWidth = Math.max(1, Math.round(dispW * scale));
+          } else if (typeof file.size === 'number') {
+            // Non-JPEG: decode once cheaply? Skip; full decode below is fine for PNG/WebP sizes.
           }
-          let bmp;
-          try { bmp = await createImageBitmap(file, opts); }
-          catch (_) { bmp = await createImageBitmap(file, { resizeWidth: opts.resizeWidth, resizeHeight: opts.resizeHeight }); }
-          // Some browsers ignore imageOrientation; if the bitmap still has the stored (unrotated)
-          // shape while EXIF says it should be turned, rotate it ourselves.
-          let manualRotate = 0;
-          if (info.orientation >= 5 && info.orientation <= 8 && info.w !== info.h && (bmp.width >= bmp.height) === (info.w >= info.h)) {
-            manualRotate = info.orientation;
-          } else if ((info.orientation === 3) ) {
-            manualRotate = 0; // 180 keeps the same shape; from-image is honoured by current Chrome
-          }
-          return { src: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close(), manualRotate };
-        }
-        if (!info) {
-          const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-          return { src: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close() };
-        }
+        } catch (_) {}
+        let bmp;
+        try { bmp = await createImageBitmap(file, opts); }
+        catch (_) { bmp = await createImageBitmap(file); }
+        return { src: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close() };
       } catch (_) { /* fall back to <img> */ }
     }
     const url = URL.createObjectURL(file);
@@ -6606,18 +6607,13 @@ window.WJ_SMART_MODELS = WJ_SMART_MODELS;
       if (w >= h) { h = Math.max(1, Math.round(h * maxDim / w)); w = maxDim; }
       else { w = Math.max(1, Math.round(w * maxDim / h)); h = maxDim; }
     }
-    const turn = decoded.manualRotate >= 5 && decoded.manualRotate <= 8;
     const canvas = document.createElement('canvas');
-    canvas.width = turn ? h : w; canvas.height = turn ? w : h;
+    canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (decoded.manualRotate === 6) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
-    else if (decoded.manualRotate === 8) { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); }
-    else if (decoded.manualRotate === 5) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); ctx.translate(w, 0); ctx.scale(-1, 1); }
-    else if (decoded.manualRotate === 7) { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); ctx.translate(w, 0); ctx.scale(-1, 1); }
+    ctx.fillRect(0, 0, w, h);
     ctx.drawImage(decoded.src, 0, 0, w, h);
     const out = canvas.toDataURL('image/jpeg', quality);
     canvas.width = 0; canvas.height = 0;
@@ -6686,6 +6682,56 @@ window.WJ_SMART_MODELS = WJ_SMART_MODELS;
     updateGrapeUnlockBadge();
     showView('log');
     showToast('Welcome back — your unsaved bottle was restored.');
+  }
+
+  // Rotate a saved/preview JPEG data URL by 90°. dir = -1 left (counterclockwise), +1 right.
+  function rotatePhotoDataUrl(dataUrl, dir) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image'));
+      img.onload = () => {
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const canvas = document.createElement('canvas');
+        canvas.width = h; canvas.height = w;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, h, w);
+        if (dir < 0) { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); }
+        else { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
+        ctx.drawImage(img, 0, 0);
+        const out = canvas.toDataURL('image/jpeg', 0.86);
+        canvas.width = 0; canvas.height = 0;
+        resolve(out);
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  async function rotateSavedPhoto(id, dir) {
+    const cur = photoCache.get(id);
+    if (!cur) return;
+    try {
+      const rotated = await rotatePhotoDataUrl(cur, dir);
+      await savePhoto(id, rotated);
+      renderHome();
+      renderCellar();
+      if (currentStoryId === id) renderStory();
+      showToast('Photo rotated');
+    } catch (_) {
+      showToast('Could not rotate that photo.');
+    }
+  }
+
+  async function rotateFormPhoto(dir) {
+    if (!formPhotoDataUrl) return;
+    try {
+      formPhotoDataUrl = await rotatePhotoDataUrl(formPhotoDataUrl, dir);
+      if (formReadImage) formReadImage = await rotatePhotoDataUrl(formReadImage, dir);
+      renderLabelPreview();
+      showToast('Photo rotated');
+    } catch (_) {
+      showToast('Could not rotate that photo.');
+    }
   }
 
   // ---------- Rendering Helpers ----------
@@ -6908,6 +6954,8 @@ window.WJ_SMART_MODELS = WJ_SMART_MODELS;
       $('label-preview-wrap').classList.add('hidden');
       $('label-empty-hint').classList.remove('hidden');
     }
+    const rr = $('preview-rotate-row');
+    if (rr) rr.classList.toggle('hidden', !formPhotoDataUrl);
   }
 
   function renderBuyAgainToggle() {
@@ -7329,10 +7377,13 @@ window.WJ_SMART_MODELS = WJ_SMART_MODELS;
           </div>
         </div>
         <div class="story-head-row">
+          <div class="story-thumb-col">
           <div class="story-thumb" id="story-thumb-box">
             ${photo
               ? `<img src="${photo}" alt="${esc(b.name)} label" id="story-photo-zoom">`
               : `<svg><use href="#bottle-${esc(b.style || 'red')}"/></svg>`}
+          </div>
+          ${photo ? `<button type="button" class="rotate-btn story-rotate" id="btn-story-rotate-left" data-rotate-id="${esc(b.id)}" aria-label="Rotate photo 90 degrees left">↺ Rotate Left</button>` : ''}
           </div>
           <div style="flex:1; min-width:0">
             <div class="story-title">${esc(b.name)}</div>
@@ -8047,6 +8098,8 @@ window.WJ_SMART_MODELS = WJ_SMART_MODELS;
     };
 
     document.body.addEventListener('click', (e) => {
+      const rot = e.target.closest('#btn-story-rotate-left');
+      if (rot) { e.stopPropagation(); rotateSavedPhoto(rot.dataset.rotateId, -1); return; }
       const card = e.target.closest('[data-open-story]');
       if (card) openStory(card.dataset.openStory);
     });
@@ -8081,6 +8134,8 @@ window.WJ_SMART_MODELS = WJ_SMART_MODELS;
     };
     $('input-photo-cam').onchange = handlePhotoPick;
     $('input-photo-lib').onchange = handlePhotoPick;
+    $('btn-preview-rotate-left').onclick = () => rotateFormPhoto(-1);
+    $('btn-preview-rotate-right').onclick = () => rotateFormPhoto(1);
     $('btn-remove-photo').onclick = () => {
       formPhotoDataUrl = null;
       formPhotoRemoved = true;
